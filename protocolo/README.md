@@ -1,0 +1,33 @@
+# Protocolo Oryon, versão 1
+
+O celular é o servidor (TCP 47800, só TLS 1.3); o PC conecta. Números em big-endian.
+
+Toda mensagem: `tipo u8`, `tamanho u32`, `dados`. Limites: 4 MiB vindo do celular, 1 KiB vindo do PC.
+
+| Tipo | Sentido | Nome | Dados |
+|---|---|---|---|
+| 1 | celular → PC | OLA | versão u8, número único (32) |
+| 64 | PC → celular | PROVA_PC | número único (32), HMAC (32) |
+| 2 | celular → PC | PROVA_CELULAR | HMAC (32) |
+| 3 | celular → PC | CONFIG | largura u16, altura u16, fps u8, rotação u16 (graus no sentido horário até ficar em pé), frontal u8 |
+| 4 | celular → PC | QUADRO | número u32, marcas u8 (1: quadro-chave; 2: captura estimada), captura i64, envio i64, H.264 Annex B |
+| 5 | celular → PC | PONG | t0 i64 (eco), chegada i64, saída i64 |
+| 6 | celular → PC | FIM | motivo u8: 1 código errado, 2 substituído por outra conexão, 3 parado pela pessoa, 4 câmera indisponível |
+| 65 | PC → celular | PING | t0 i64 |
+| 66 | PC → celular | PEDIR_CHAVE | vazio |
+
+"Captura estimada" quer dizer que a câmera não deu um horário aproveitável: vale o da saída do codificador, e o atraso medido fica menor que o real.
+
+Tempos em microssegundos, no relógio monotônico de quem envia. O PC estima a diferença entre os relógios pelo PING de menor ida e volta.
+
+## Autenticação
+
+O código mostrado no celular são 80 bits em Base32 (16 letras). O certificado é autoassinado, então quem garante a identidade é a prova, presa ao certificado que cada lado vê:
+
+`HMAC-SHA256(segredo, rótulo + SHA256(certificado) + número do celular + número do PC)`
+
+Rótulos ASCII: `oryon-1-pc` e `oryon-1-celular`. Um intermediário apresenta outro certificado, e a prova não confere. Antes da prova do PC, o celular não liga a câmera nem envia nada além do OLA.
+
+O número do quadro conta também os descartados pelo celular, para o PC medir a perda.
+
+`vetores.txt` é lido pelos testes dos dois lados.

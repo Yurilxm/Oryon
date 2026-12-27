@@ -1,0 +1,65 @@
+package com.oryon.app.rede
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.File
+import java.io.IOException
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProtocoloTest {
+    private val vetores = File(System.getProperty("oryon.vetores")!!).readLines()
+        .filter { it.contains('=') }.associate { it.substringBefore('=') to it.substringAfter('=') }
+
+    private fun hex(nome: String) = vetores.getValue(nome).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private fun entrada(dados: ByteArray) = DataInputStream(ByteArrayInputStream(dados))
+
+    @Test
+    fun `autenticacao confere com os vetores do PC`() {
+        val segredo = Codigo.segredo(vetores.getValue("codigo"))
+        assertArrayEquals(hex("segredo"), segredo)
+        val a = Autenticacao(segredo, hex("certificado"))
+        assertArrayEquals(hex("provaPc"), a.provaDoPc(hex("numeroCelular"), hex("numeroPc")))
+        assertArrayEquals(hex("provaCelular"), a.provaDoCelular(hex("numeroCelular"), hex("numeroPc")))
+    }
+
+    @Test
+    fun `prova muda com o certificado de um intermediario`() {
+        val segredo = hex("segredo")
+        val outro = hex("certificado").also { it[0] = 99 }
+        val certa = Autenticacao(segredo, hex("certificado"))
+        val falsa = Autenticacao(segredo, outro).provaDoPc(hex("numeroCelular"), hex("numeroPc"))
+        assertFalse(certa.confere(certa.provaDoPc(hex("numeroCelular"), hex("numeroPc")), falsa))
+    }
+
+    @Test
+    fun `ping lido e escrito como nos vetores`() {
+        val m = Protocolo.ler(entrada(hex("mensagemPing")))
+        assertEquals(Protocolo.PING, m.tipo)
+        val saida = ByteArrayOutputStream()
+        Protocolo.escrever(saida, m.tipo, m.dados)
+        assertArrayEquals(hex("mensagemPing"), saida.toByteArray())
+    }
+
+    @Test
+    fun `tamanho absurdo ou negativo e recusado antes de reservar memoria`() {
+        assertThrows(IOException::class.java) { Protocolo.ler(entrada(byteArrayOf(65, 0x7F, -1, -1, -1))) }
+        assertThrows(IOException::class.java) { Protocolo.ler(entrada(byteArrayOf(65, -1, -1, -1, -1))) }
+        assertThrows(EOFException::class.java) { Protocolo.ler(entrada(byteArrayOf(65, 0, 0, 0, 8, 1))) }
+    }
+
+    @Test
+    fun `codigo gerado e valido e legivel`() {
+        repeat(200) { assertEquals(10, Codigo.segredo(Codigo.gerar()).size) }
+        assertEquals("ABCD EFGH IJKL MNOP", Codigo.legivel("ABCDEFGHIJKLMNOP"))
+        assertThrows(IllegalArgumentException::class.java) { Codigo.segredo("ABC") }
+        assertThrows(IllegalArgumentException::class.java) { Codigo.segredo("ABCDEFGHIJKLMNO1") }
+        assertTrue(Codigo.gerar() != Codigo.gerar())
+    }
+}

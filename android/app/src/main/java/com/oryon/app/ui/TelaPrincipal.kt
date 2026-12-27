@@ -1,0 +1,121 @@
+package com.oryon.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.oryon.app.Estado
+import com.oryon.app.rede.Codigo
+
+private val Cores = darkColorScheme(
+    primary = Color(0xFF4FC3F7),
+    onPrimary = Color(0xFF00131C),
+    background = Color(0xFF050506),
+    surface = Color(0xFF141416),
+    surfaceContainerHighest = Color(0xFF1A1A1D),
+    onSurfaceVariant = Color(0xFFA8A8AD),
+    error = Color(0xFFEF5350),
+)
+
+val Estado.ativo get() = this is Estado.Preparando || this is Estado.Aguardando || this is Estado.Transmitindo
+
+@Composable
+fun TelaPrincipal(
+    estado: Estado,
+    frontal: Boolean,
+    endereco: String?,
+    codigo: String,
+    cameraNegada: Boolean,
+    aoIniciar: () -> Unit,
+    aoParar: () -> Unit,
+    aoTrocar: () -> Unit,
+    aoNovoCodigo: () -> Unit,
+    aoAbrirAjustes: () -> Unit,
+) = MaterialTheme(colorScheme = Cores) {
+    Surface(Modifier.fillMaxSize(), color = Cores.background) {
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Oryon", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Situacao(estado)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Rotulo("Endereço para digitar no computador")
+                    Text(
+                        endereco ?: "Conecte o celular ao Wi-Fi",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Rotulo("Código")
+                    Text(
+                        Codigo.legivel(codigo),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    // Desligado em vez de sumir: os botões abaixo não podem mudar de lugar sob o dedo
+                    TextButton(aoNovoCodigo, enabled = !estado.ativo) { Text("Gerar outro código") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Câmera ${if (frontal) "frontal" else "traseira"}", Modifier.weight(1f))
+                OutlinedButton(aoTrocar) { Text("Trocar") }
+            }
+            if (estado.ativo) {
+                OutlinedButton(aoParar, Modifier.fillMaxWidth()) { Text("Parar") }
+            } else {
+                Button(aoIniciar, Modifier.fillMaxWidth()) { Text("Iniciar") }
+            }
+            if (cameraNegada) {
+                Text("O Oryon precisa da permissão da câmera para transmitir.", color = Cores.error)
+                TextButton(aoAbrirAjustes) { Text("Abrir ajustes do app") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Rotulo(texto: String) =
+    Text(texto, style = MaterialTheme.typography.labelMedium, color = Cores.onSurfaceVariant)
+
+@Composable
+private fun Situacao(estado: Estado) {
+    val (cor, texto) = when (estado) {
+        Estado.Parado -> Cores.onSurfaceVariant to "Parado"
+        Estado.Preparando -> Cores.primary to "Preparando"
+        Estado.Aguardando -> Cores.primary to "Aguardando o computador. A câmera está desligada."
+        Estado.Transmitindo -> Cores.error to "Transmitindo. A câmera está ligada."
+        is Estado.Falha -> Cores.error to estado.texto
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(12.dp).background(cor, CircleShape))
+        Text(texto, style = MaterialTheme.typography.titleMedium)
+    }
+}

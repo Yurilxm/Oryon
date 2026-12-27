@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations><Platform Name="x64" /></Configurations>
+  <Project Path="Oryon.Core/Oryon.Core.csproj" />
+  <Project Path="Oryon.App/Oryon.App.csproj" />
+  <Project Path="Oryon.Medir/Oryon.Medir.csproj" />
+  <Project Path="Oryon.Testes/Oryon.Testes.csproj" />
+</Solution>

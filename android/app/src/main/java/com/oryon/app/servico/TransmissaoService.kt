@@ -1,0 +1,225 @@
+package com.oryon.app.servico
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import com.oryon.app.Estado
+import com.oryon.app.OryonApplication
+import com.oryon.app.R
+import com.oryon.app.camera.Captura
+import com.oryon.app.camera.Codificador
+import com.oryon.app.camera.Formato
+import com.oryon.app.rede.Protocolo
+import com.oryon.app.rede.Servidor
+import com.oryon.app.rede.Sessao
+import com.oryon.app.ui.MainActivity
+import java.io.IOException
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Mantém a transmissão com a tela apagada. A câmera só liga com um PC autenticado do outro lado.
+ */
+class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
+    private val app get() = application as OryonApplication
+    private val avisos = Executors.newSingleThreadExecutor() // CONFIG sai em ordem e fora da tela
+    private lateinit var captura: Captura
+    private lateinit var acordado: PowerManager.WakeLock
+    private lateinit var wifi: WifiManager.WifiLock
+    private var servidor: Servidor? = null
+    private var ligando: Job? = null
+    private var formato: Formato? = null
+
+    @Volatile
+    private var sessao: Sessao? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        captura = Captura(this, this, ::aoFormato, ::aoQuadro, ::aoFalharCamera)
+        acordado = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "oryon:transmissao").apply { setReferenceCounted(false) }
+        wifi = applicationContext.getSystemService(WifiManager::class.java)
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "oryon:transmissao").apply { setReferenceCounted(false) }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            INICIAR -> iniciar()
+            TROCAR -> {
+                app.frontal.value = !app.frontal.value
+                if (sessao != null) ligarCamera()
+            }
+            else -> stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun iniciar() {
+        if (servidor != null || app.estado.value == Estado.Preparando) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            return falhar("Falta a permissão da câmera")
+        }
+        try {
+            ServiceCompat.startForeground(
+                this, AVISO, notificacao("Aguardando o computador"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            )
+        } catch (e: RuntimeException) { // o Android recusa se o app saiu da tela
+            Log.e(TAG, "Sem primeiro plano", e)
+            return falhar("Abra o Oryon e toque em Iniciar de novo")
+        }
+        app.estado.value = Estado.Preparando
+        lifecycleScope.launch {
+            try {
+                servidor = withContext(Dispatchers.IO) {
+                    val (tls, autenticacao) = app.identidade.abrir()
+                    Servidor(tls, autenticacao, this@TransmissaoService)
+                }
+                mostrar(Estado.Aguardando)
+                servidor?.iniciar()
+            } catch (e: IOException) {
+                falhar("A porta ${Protocolo.PORTA} está ocupada")
+            } catch (e: java.security.GeneralSecurityException) {
+                Log.e(TAG, "Certificado", e)
+                falhar("O celular não conseguiu criar o certificado")
+            }
+        }
+    }
+
+    // Servidor.Ouvinte: chamados pelas threads da rede
+
+    @SuppressLint("WakelockTimeout") // vale enquanto transmite; solto em aoDesconectar e onDestroy
+    override fun aoConectar(sessao: Sessao) {
+        this.sessao = sessao
+        lifecycleScope.launch {
+            if (this@TransmissaoService.sessao !== sessao) return@launch
+            acordado.acquire()
+            wifi.acquire()
+            mostrar(Estado.Transmitindo)
+            ligarCamera()
+        }
+    }
+
+    override fun aoPedirChave(sessao: Sessao) {
+        lifecycleScope.launch { captura.pedirChave() }
+    }
+
+    override fun aoDesconectar(sessao: Sessao) {
+        if (this.sessao === sessao) this.sessao = null
+        lifecycleScope.launch {
+            if (this@TransmissaoService.sessao != null || servidor == null) return@launch
+            desligarCamera()
+            if (app.estado.value == Estado.Transmitindo) mostrar(Estado.Aguardando)
+        }
+    }
+
+    private fun ligarCamera() {
+        ligando?.cancel()
+        formato = null
+        ligando = lifecycleScope.launch { captura.ligar(app.frontal.value) }
+    }
+
+    private fun desligarCamera() {
+        ligando?.cancel()
+        captura.desligar()
+        soltar()
+    }
+
+    private fun aoFormato(novo: Formato) {
+        if (novo == formato) return
+        formato = novo
+        val destino = sessao ?: return
+        avisos.execute {
+            try {
+                destino.enviar(
+                    Protocolo.CONFIG,
+                    Protocolo.config(novo.largura, novo.altura, Codificador.FPS, novo.rotacao, novo.frontal)
+                )
+            } catch (e: IOException) {
+                Log.i(TAG, "Formato não enviado: ${e.message}")
+            }
+        }
+    }
+
+    private fun aoQuadro(quadro: com.oryon.app.rede.Quadro) {
+        if (sessao?.fila?.entrar(quadro) == true) lifecycleScope.launch { captura.pedirChave() }
+    }
+
+    private fun aoFalharCamera(texto: String) {
+        Log.w(TAG, texto)
+        sessao?.encerrar(Protocolo.FIM_SEM_CAMERA)
+        falhar(texto)
+    }
+
+    private fun falhar(texto: String) {
+        app.estado.value = Estado.Falha(texto)
+        stopSelf()
+    }
+
+    private fun mostrar(estado: Estado) {
+        app.estado.value = estado
+        val texto = if (estado == Estado.Transmitindo) "Câmera ligada: transmitindo para o computador" else "Aguardando o computador"
+        getSystemService(NotificationManager::class.java).notify(AVISO, notificacao(texto))
+    }
+
+    private fun notificacao(texto: String): Notification {
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CANAL, "Transmissão", NotificationManager.IMPORTANCE_LOW))
+        val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val parar = PendingIntent.getService(this, 1, intencao(this, PARAR), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CANAL)
+            .setSmallIcon(R.drawable.ic_camera)
+            .setContentTitle("Oryon")
+            .setContentText(texto)
+            .setContentIntent(abrir)
+            .setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, "Parar", parar)
+            .build()
+    }
+
+    private fun soltar() {
+        if (acordado.isHeld) acordado.release()
+        if (wifi.isHeld) wifi.release()
+    }
+
+    override fun onDestroy() {
+        servidor?.parar()
+        servidor = null
+        sessao = null
+        desligarCamera()
+        avisos.shutdown()
+        if (app.estado.value !is Estado.Falha) app.estado.value = Estado.Parado
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "OryonServico"
+        private const val CANAL = "transmissao"
+        private const val AVISO = 1
+        const val INICIAR = "iniciar"
+        const val PARAR = "parar"
+        const val TROCAR = "trocar"
+
+        fun intencao(contexto: Context, acao: String): Intent =
+            Intent(contexto, TransmissaoService::class.java).setAction(acao)
+    }
+}

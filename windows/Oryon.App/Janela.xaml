@@ -1,0 +1,27 @@
+<Window x:Class="Oryon.App.Janela" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Oryon" Width="980" Height="680" MinWidth="640" MinHeight="420">
+  <DockPanel Margin="16">
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="200" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,12,0">
+        <Label Content="_Endereço do celular" Target="{Binding ElementName=Endereco}" Padding="0,0,0,4" />
+        <TextBox x:Name="Endereco" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Margin="0,0,12,0">
+        <Label Content="_Código mostrado no celular" Target="{Binding ElementName=CodigoTexto}" Padding="0,0,0,4" />
+        <TextBox x:Name="CodigoTexto" FontFamily="Consolas" CharacterCasing="Upper" />
+      </StackPanel>
+      <Button x:Name="Botao" Grid.Column="2" Content="Conectar" MinWidth="120" VerticalAlignment="Bottom" IsDefault="True" Click="AoClicar" />
+    </Grid>
+    <TextBlock x:Name="Medidas" DockPanel.Dock="Bottom" Margin="0,12,0,0" FontFamily="Consolas" />
+    <TextBlock x:Name="Aviso" DockPanel.Dock="Bottom" Margin="0,12,0,0" FontSize="15" Text="Desconectado" TextWrapping="Wrap" />
+    <Border Background="Black" CornerRadius="6">
+      <Image x:Name="Previa" Stretch="Uniform" />
+    </Border>
+  </DockPanel>
+</Window>
