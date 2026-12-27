@@ -13,6 +13,11 @@ cd android; .\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDeb
 
 O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depende da `OryonNativo.dll` em Release.
 
+## Git
+
+- Branches em inglês, com tipo e assunto: `feat/camera-exposure-control`, `fix/frame-pacing`, `docs/...`, `refactor/...`, `chore/...`. Nada de `etapa-N`.
+- Um assunto por commit, mensagem em português. Push só quando pedido.
+
 ## Regras
 
 - Uma etapa só começa com o aceite da anterior (`docs/etapas.md`). Vídeo na prévia não basta: tem de chegar ao outro participante.
