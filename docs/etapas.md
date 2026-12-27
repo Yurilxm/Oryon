@@ -24,12 +24,15 @@ Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do 
 - moto g17, cerca de 50 s com trocas de câmera: 720p, mediana de 114 ms, pior p95 de 190 ms, sem atraso crescente, rede de 2,9 ms, sem delay perceptível.
 - A "queda" dessa medição foi o botão Parar no celular, confirmado no log do Android. O medidor agora separa os dois casos e calcula o fps pelo tempo que rodou.
 - Pendente: 10 minutos seguidos (fps e estabilidade), temperatura e bateria fora do cabo. Entram junto com os testes longos da Etapa 5.
-- Observado: a câmera frontal do moto g17 sai um pouco escura. O app pede 30 fps fixos, o que limita a exposição a 1/30 s. Ajuste de brilho fica para a Etapa 4.
+- Observado: a câmera frontal do moto g17 sai um pouco escura. Causa medida na Etapa 3, abaixo.
 - O emulador não mede atraso: a câmera simulada marca a captura no futuro. O `oryon-medir` acusa isso em "atraso medido desde a captura".
 
-**Etapa 3: escrita, falta instalar e validar.**
+**Etapa 3: aceite parcial (27/12/2026).**
 
-- Testado sem instalar: memória compartilhada, composição em pé e deitado, reabrir a câmera, celular que some, acesso negado sem usuário, ligar e desligar pelo `Oryon.exe`. A câmera soma cerca de 2 ms ao atraso.
-- Falta provar no serviço do Windows, com a DLL nova instalada: `oryon-camera testar` tem de mostrar "OK vídeo do programa".
-- Falta: 15 minutos no WhatsApp com o moto g17. O resumo "Sessão" do `Oryon.exe` serve também para o fps e a estabilidade pendentes da Etapa 2.
+- DLL nova instalada. `testar` no serviço do Windows: vídeo do programa chegou em 82 de 90 quadros, 29,8 fps em NV12 e YUY2.
+- O `testar` acusou FALHA em NV12 e YUY2 por erro do próprio critério: a tela de espera se repete em ciclo. Corrigido para comparar cada quadro com o anterior.
+- WhatsApp: vídeo do moto g17 na chamada. Câmera traseira boa; frontal bem escura.
+- Pendente: 15 minutos seguidos com a linha "Sessão" (fps, atraso, quedas), o relato do outro participante (barras em pé, sem espelhar) e os demais apps.
+- Frontal escura, lido no Android com ela ligada: exposição de 30 ms, no teto para 30 fps; ISO 914, de até 3200 sem ganho digital; compensação 0; medição já estabilizada. Há folga para clarear sem perder fps. O sensor aceita compensação de -2 a +2 EV, em passos de 0,5.
+- Outro app que use a câmera no celular, como o WhatsApp dele, toma a câmera do Oryon, e a transmissão para. Retomar sozinho fica para a Etapa 4.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.

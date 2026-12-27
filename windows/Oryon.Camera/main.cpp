@@ -137,8 +137,8 @@ int conferir() {
         const Medicao m = medir(camera.Get(), formato, kLargura, kAltura, 150);
         camera->Shutdown();
         const bool ok = m.viva(150);
-        std::wprintf(L"%ls %ls: %d quadros, %zu diferentes, %.1f fps (0x%08lX)\n", ok ? L"OK   " : L"FALHA", nome, m.quadros,
-                     m.diferentes, m.fps, static_cast<unsigned long>(m.hr));
+        std::wprintf(L"%ls %ls: %d quadros, %d com movimento, %.1f fps (0x%08lX)\n", ok ? L"OK   " : L"FALHA", nome, m.quadros,
+                     m.mudancas, m.fps, static_cast<unsigned long>(m.hr));
         erros += !ok;
     }
     return erros ? 1 : 0;

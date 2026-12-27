@@ -25,7 +25,7 @@ using PodeSoltar = HRESULT(STDAPICALLTYPE*)();
 static std::wstring g_usuario;
 
 static void ler(IClassFactory* fabrica, REFGUID formato, const char* nome, const std::function<void(const BYTE*)>& aoLer = {},
-                bool exigirMovimento = true) {
+                bool exigirMovimento = true, int pedidos = 60) {
     ComPtr<IMFActivate> ativador;
     ComPtr<IMFMediaSource> fonte;
     CONFERE(SUCCEEDED(fabrica->CreateInstance(nullptr, IID_PPV_ARGS(&ativador))));
@@ -33,10 +33,10 @@ static void ler(IClassFactory* fabrica, REFGUID formato, const char* nome, const
     CONFERE(SUCCEEDED(ativador->SetString(ORYON_USUARIO, g_usuario.c_str())));
     CONFERE(SUCCEEDED(ativador->ActivateObject(IID_PPV_ARGS(&fonte))));
     if (!fonte) return;
-    const Medicao m = medir(fonte.Get(), formato, kLargura, kAltura, 60, aoLer);
-    std::printf("%s: %d quadros, %zu diferentes, %.1f fps (0x%08lX)\n", nome, m.quadros, m.diferentes, m.fps,
+    const Medicao m = medir(fonte.Get(), formato, kLargura, kAltura, pedidos, aoLer);
+    std::printf("%s: %d quadros, %d com movimento, %.1f fps (0x%08lX)\n", nome, m.quadros, m.mudancas, m.fps,
                 static_cast<unsigned long>(m.hr));
-    CONFERE(exigirMovimento ? m.viva(60) : m.quadros == 60);
+    CONFERE(exigirMovimento ? m.viva(pedidos) : m.quadros == pedidos);
     fonte->Shutdown();
     DWORD c = 0;
     CONFERE(fonte->GetCharacteristics(&c) == MF_E_SHUTDOWN);
@@ -131,7 +131,7 @@ int wmain(int argc, wchar_t** argv) {
         CONFERE(obter(GUID_NULL, IID_PPV_ARGS(&fabrica)) == CLASS_E_CLASSNOTAVAILABLE);
         CONFERE(SUCCEEDED(obter(CLSID_OryonCamera, IID_PPV_ARGS(&fabrica))));
         if (!fabrica) return 1;
-        ler(fabrica.Get(), MFVideoFormat_NV12, "espera NV12");
+        ler(fabrica.Get(), MFVideoFormat_NV12, "espera NV12", {}, true, 150);
         ler(fabrica.Get(), MFVideoFormat_YUY2, "espera YUY2");
         aoVivo(fabrica.Get());
         celularSome(fabrica.Get());

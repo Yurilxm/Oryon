@@ -8,15 +8,14 @@
 #include <wrl/client.h>
 
 #include <functional>
-#include <set>
 
 struct Medicao {
     HRESULT hr = S_OK;
     int quadros = 0;
-    size_t diferentes = 0;
+    int mudancas = 0; // quadros diferentes do anterior; a tela de espera se repete em ciclo, e isso é normal
     double fps = 0;
     bool viva(int pedidos) const {
-        return SUCCEEDED(hr) && quadros == pedidos && diferentes >= size_t(pedidos) * 9 / 10 && fps > 24 && fps < 36;
+        return SUCCEEDED(hr) && quadros == pedidos && mudancas >= pedidos * 9 / 10 && fps > 24 && fps < 36;
     }
 };
 
@@ -34,7 +33,7 @@ inline Medicao medir(IMFMediaSource* fonte, REFGUID formato, UINT32 largura, UIN
         !passo(leitor->SetCurrentMediaType(video, nullptr, tipo.Get())))
         return m;
 
-    std::set<unsigned long long> vistos;
+    unsigned long long anterior = 0;
     LONGLONG primeiro = 0, ultimo = 0;
     const ULONGLONG limite = GetTickCount64() + 10'000 + pedidos * 100ULL;
     while (m.quadros < pedidos) {
@@ -53,11 +52,11 @@ inline Medicao medir(IMFMediaSource* fonte, REFGUID formato, UINT32 largura, UIN
         unsigned long long h = 14695981039346656037ULL; // FNV-1a
         for (DWORD i = 0; i < n; ++i) h = (h ^ dados[i]) * 1099511628211ULL;
         buffer->Unlock();
-        vistos.insert(h);
+        m.mudancas += h != anterior;
+        anterior = h;
         if (m.quadros++ == 0) primeiro = tempo;
         ultimo = tempo;
     }
-    m.diferentes = vistos.size();
     if (ultimo > primeiro) m.fps = (m.quadros - 1) * 1e7 / double(ultimo - primeiro);
     return m;
 }

@@ -24,6 +24,17 @@ Preencha com `ok`, `falha` ou `-` (não testado). "Remoto" é o que o **outro pa
 | Teams | - | - | - | - | - | |
 | Zoom | - | - | - | - | - | |
 
+## Etapa 3: vídeo do celular pela Oryon Camera
+
+| App | Vídeo na chamada | Relato do outro lado | 15 min | Observação |
+|---|---|---|---|---|
+| WhatsApp | ok | - | - | 27/12/2026: traseira boa, frontal bem escura |
+| Discord | - | - | - | |
+| Meet no Chrome | - | - | - | |
+| Meet no Brave | - | - | - | |
+| Teams | - | - | - | |
+| Zoom | - | - | - | |
+
 ## Roteiro por app
 
 1. Abra a câmera e só depois o app. Escolha "DroidCam Video" ou "Oryon Camera".
