@@ -14,6 +14,9 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
     private static readonly double[] Esperas = [0.3, 1, 2, 3];
 
     public Medidor Medidor { get; } = new();
+
+    /// <summary>Desde o começo: quem mostra medidas zera o <see cref="Medidor"/>, e nunca este.</summary>
+    public Medidor Sessao { get; } = new();
     public RelogioRemoto Relogio { get; } = new();
 
     /// <summary>A câmera não informou a hora da captura: o atraso real é maior que o medido.</summary>
@@ -30,7 +33,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
     {
         for (var tentativa = 0; ;)
         {
-            var antes = Medidor.Ler().Quadros;
+            var antes = Sessao.Ler().Quadros;
             Situacao fim;
             try
             {
@@ -46,7 +49,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
             MudouSituacao?.Invoke(fim);
             // Substituído: outro PC assumiu; insistir faria os dois se derrubarem sem parar
             if (fim is Situacao.CodigoErrado or Situacao.Substituido or Situacao.IdentidadeFalsa) return fim;
-            if (Medidor.Ler().Quadros != antes) tentativa = 0;
+            if (Sessao.Ler().Quadros != antes) tentativa = 0;
             await Task.Delay(TimeSpan.FromSeconds(Esperas[Math.Min(tentativa++, Esperas.Length - 1)]), parar).ConfigureAwait(false);
         }
     }
@@ -69,6 +72,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
             return Situacao.IdentidadeFalsa;
 
         Medidor.NovaConexao();
+        Sessao.NovaConexao();
         MudouSituacao?.Invoke(Situacao.Conectado);
         var pings = PingarAsync(conexao, vida.Token);
         try
@@ -126,7 +130,9 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
                         // Quadro pode chegar antes do CONFIG: mostra deitado até ele vir
                         Imagem?.Invoke(decodificador, formato ?? new(decodificador.Largura, decodificador.Altura, 30, 0, false));
                         var agora = Core.Relogio.AgoraUs;
-                        Medidor.Quadro(q.Numero, Relogio.Pronto ? agora - Relogio.ParaPc(q.CapturaUs) : null, agora);
+                        long? atraso = Relogio.Pronto ? agora - Relogio.ParaPc(q.CapturaUs) : null;
+                        Medidor.Quadro(q.Numero, atraso, agora);
+                        Sessao.Quadro(q.Numero, atraso, agora);
                         break;
                     default:
                         throw new InvalidDataException($"Mensagem inesperada: {m.Tipo}");

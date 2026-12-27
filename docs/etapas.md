@@ -26,3 +26,10 @@ Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do 
 - Pendente: 10 minutos seguidos (fps e estabilidade), temperatura e bateria fora do cabo. Entram junto com os testes longos da Etapa 5.
 - Observado: a câmera frontal do moto g17 sai um pouco escura. O app pede 30 fps fixos, o que limita a exposição a 1/30 s. Ajuste de brilho fica para a Etapa 4.
 - O emulador não mede atraso: a câmera simulada marca a captura no futuro. O `oryon-medir` acusa isso em "atraso medido desde a captura".
+
+**Etapa 3: escrita, falta instalar e validar.**
+
+- Testado sem instalar: memória compartilhada, composição em pé e deitado, reabrir a câmera, celular que some, acesso negado sem usuário, ligar e desligar pelo `Oryon.exe`. A câmera soma cerca de 2 ms ao atraso.
+- Falta provar no serviço do Windows, com a DLL nova instalada: `oryon-camera testar` tem de mostrar "OK vídeo do programa".
+- Falta: 15 minutos no WhatsApp com o moto g17. O resumo "Sessão" do `Oryon.exe` serve também para o fps e a estabilidade pendentes da Etapa 2.
+- Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.

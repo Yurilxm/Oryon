@@ -13,6 +13,9 @@ public partial class Janela : Window
     private readonly DispatcherTimer _relogio = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Lock _trava = new();
     private CancellationTokenSource? _parar;
+    private readonly CameraVirtual _camera = new();
+    private bool _cameraLigada;
+    private int _quedas;
     private Cliente? _cliente;
     private WriteableBitmap? _bitmap;
 
@@ -25,7 +28,12 @@ public partial class Janela : Window
     {
         InitializeComponent();
         if (Configuracao.Ler() is { } c) (Endereco.Text, CodigoTexto.Text) = (c.Endereco, c.Codigo);
-        _relogio.Tick += (_, _) => MostrarMedidas();
+        _relogio.Tick += (_, _) =>
+        {
+            MostrarMedidas();
+            if (_cameraLigada) MostrarCamera();
+        };
+        _relogio.Start();
     }
 
     private async void AoClicar(object sender, RoutedEventArgs e)
@@ -49,36 +57,63 @@ public partial class Janela : Window
 
         using var parar = _parar = new CancellationTokenSource();
         var cliente = _cliente = new Cliente(new TransporteTls(endereco), segredo);
+        _quedas = 0;
+        var conectado = false;
         var configuracao = new Configuracao(endereco, CodigoTexto.Text);
         cliente.Imagem += AoReceberImagem;
         cliente.MudouSituacao += s => Dispatcher.BeginInvoke(() =>
         {
             if (_cliente != cliente) return;
             Aviso.Text = Explicar(s);
+            if (conectado && s == Situacao.SemResposta) _quedas++;
+            conectado = s == Situacao.Conectado;
             if (s != Situacao.Conectado) return;
             try { configuracao.Gravar(); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { Aviso.Text += " Não deu para guardar o código."; }
         });
         Botao.Content = "Desconectar";
         Endereco.IsEnabled = CodigoTexto.IsEnabled = false;
-        _relogio.Start();
         var texto = "Desconectado";
         try { texto = Explicar(await Task.Run(() => cliente.ExecutarAsync(parar.Token))); }
         catch (OperationCanceledException) { }
         catch (Exception erro) { texto = $"Erro inesperado: {erro.Message}"; }
 
-        _relogio.Stop();
         _parar = null;
         _cliente = null;
         Previa.Source = _bitmap = null;
-        Medidas.Text = "";
+        Medidas.Text = Sessao(cliente); // fica na tela para anotar
         Aviso.Text = texto;
         Botao.Content = "Conectar";
         Endereco.IsEnabled = CodigoTexto.IsEnabled = true;
     }
 
+    private async void AoClicarCamera(object sender, RoutedEventArgs e)
+    {
+        if (!_cameraLigada && !CameraVirtual.Instalada)
+        {
+            AvisoCamera.Text = "A câmera não está instalada. Rode scripts\\instalar-camera.ps1 como administrador.";
+            return;
+        }
+        BotaoCamera.IsEnabled = false;
+        AvisoCamera.Text = _cameraLigada ? "Desligando a câmera…" : "Ligando a câmera…";
+        try
+        {
+            await Task.Run(_cameraLigada ? _camera.Desligar : _camera.Ligar);
+            _cameraLigada = !_cameraLigada;
+            MostrarCamera();
+        }
+        catch (Exception erro) { AvisoCamera.Text = $"O Windows não ligou a câmera (0x{erro.HResult:X8})."; }
+        BotaoCamera.Content = _cameraLigada ? "Des_ligar câmera" : "_Ligar câmera";
+        BotaoCamera.IsEnabled = true;
+    }
+
+    private void MostrarCamera() => AvisoCamera.Text = !_cameraLigada ? "Câmera desligada"
+        : _camera.EmUso ? "Câmera ligada, em uso por um app"
+        : "Câmera ligada. No app, escolha \"Oryon Camera\".";
+
     private void AoReceberImagem(Decodificador d, Formato f)
     {
+        _camera.Publicar(d, f.Rotacao); // antes da prévia: é este vídeo que tem pressa
         lock (_trava)
         {
             var n = d.Largura * d.Altura * 4;
@@ -108,9 +143,16 @@ public partial class Janela : Window
     {
         if (_cliente is null) return;
         var r = _cliente.Medidor.Ler(zerar: true);
-        Medidas.Text = r.Quadros == 0
+        Medidas.Text = (r.Quadros == 0
             ? "Sem vídeo"
-            : $"{r.Fps:F0} fps   atraso {(_cliente.AtrasoIncompleto ? "acima de " : "")}{r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms";
+            : $"{r.Fps:F0} fps   atraso {(_cliente.AtrasoIncompleto ? "acima de " : "")}{r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms") + "\n" + Sessao(_cliente);
+    }
+
+    private string Sessao(Cliente c)
+    {
+        var r = c.Sessao.Ler();
+        return r.Quadros == 0 ? "" :
+            $"Sessão {TimeSpan.FromSeconds(r.Segundos):hh\\:mm\\:ss}   média {r.Fps:F1} fps   atraso {r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   maior pausa {r.MaiorPausaMs:F0} ms   quedas {_quedas}";
     }
 
     private static string Explicar(Situacao s) => s switch
@@ -130,5 +172,11 @@ public partial class Janela : Window
     {
         _parar?.Cancel();
         base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Task.Run(_camera.Dispose).Wait(TimeSpan.FromSeconds(5)); // retira a câmera; se travar, o Windows a retira no fim do processo
+        base.OnClosed(e);
     }
 }

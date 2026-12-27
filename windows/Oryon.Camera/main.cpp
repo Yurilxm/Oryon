@@ -1,17 +1,22 @@
-// oryon-camera: liga, lista e confere a câmera virtual da Etapa 1.
+// oryon-camera: confere a câmera virtual sem o Oryon.exe. Sem ele, ela mostra "Aguardando o celular".
 #include <windows.h>
 #include <initguid.h>
 #include <dshow.h>
-#include <mfvirtualcamera.h>
 
+#include <atomic>
 #include <clocale>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <string>
+#include <thread>
 #include <utility>
 
+#include "CameraVirtual.h"
 #include "Leitura.h"
 #include "Oryon.h"
+#include "Ponte.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -32,12 +37,6 @@ int falha(const wchar_t* onde, HRESULT hr) {
     if (hr == REGDB_E_CLASSNOTREG)
         std::wprintf(L"  A DLL não está registrada: rode scripts\\instalar-camera.ps1 como administrador.\n");
     return 1;
-}
-
-HRESULT criar(bool permanente, IMFVirtualCamera** saida) {
-    return MFCreateVirtualCamera(MFVirtualCameraType_SoftwareCameraSource,
-                                 permanente ? MFVirtualCameraLifetime_System : MFVirtualCameraLifetime_Session,
-                                 MFVirtualCameraAccess_CurrentUser, kNomeCamera, kClsidTexto, nullptr, 0, saida);
 }
 
 /// Percorre as câmeras do Media Foundation. Se `achada` vier, devolve a do Oryon.
@@ -99,6 +98,36 @@ int listar() {
     return FAILED(hr) ? falha(L"listar DirectShow", hr) : 0;
 }
 
+/// Faz o papel do Oryon.exe: prova que a câmera, dentro do serviço, aceita o vídeo deste usuário.
+int conferirPonte() {
+    ComPtr<IMFMediaSource> camera;
+    const HRESULT hr = percorrerMf(false, &camera);
+    if (FAILED(hr)) return falha(L"abrir a câmera pelo Windows", hr);
+    constexpr BYTE tom = 77; // não existe na tela de espera
+    std::atomic<bool> parar = false;
+    std::thread programa([&] {
+        ponte::Escritor escritor;
+        while (!parar) {
+            escritor.Publicar([&](const QuadroNv12& q) {
+                std::memset(q.y, tom, ponte::kQuadro * 2 / 3);
+                std::memset(q.uv, 128, ponte::kQuadro / 3);
+            });
+            Sleep(30);
+        }
+    });
+    int chegaram = 0;
+    const Medicao m = medir(camera.Get(), MFVideoFormat_NV12, kLargura, kAltura, 90, [&](const BYTE* y) {
+        chegaram += std::abs(y[kLargura * 360 + 640] - tom) <= 1;
+    });
+    parar = true;
+    programa.join();
+    camera->Shutdown();
+    const bool ok = chegaram >= 45;
+    std::wprintf(L"%ls vídeo do programa: chegou em %d de %d quadros (0x%08lX)\n", ok ? L"OK   " : L"FALHA", chegaram, m.quadros,
+                 static_cast<unsigned long>(m.hr));
+    return ok ? 0 : 1;
+}
+
 int conferir() {
     int erros = 0;
     for (const auto& [formato, nome] : {std::pair{MFVideoFormat_NV12, L"NV12"}, std::pair{MFVideoFormat_YUY2, L"YUY2"}}) {
@@ -130,7 +159,7 @@ int executar(const std::wstring& comando) {
     if (!fixa && comando != L"ligar" && comando != L"testar") return ajuda();
 
     ComPtr<IMFVirtualCamera> camera;
-    HRESULT hr = criar(fixa, &camera);
+    HRESULT hr = criarCamera(fixa, &camera);
     if (FAILED(hr)) return falha(L"MFCreateVirtualCamera", hr);
     if (comando == L"remover") {
         hr = camera->Remove();
@@ -150,7 +179,7 @@ int executar(const std::wstring& comando) {
     int codigo = 0;
     if (comando == L"testar") {
         codigo = listar();
-        if (codigo == 0) codigo = conferir();
+        if (codigo == 0) codigo = conferir() | conferirPonte();
     } else {
         std::wprintf(L"\"%ls\" ligada. Ctrl+C para desligar.\n", kNomeCamera);
         WaitForSingleObject(g_sair, INFINITE);

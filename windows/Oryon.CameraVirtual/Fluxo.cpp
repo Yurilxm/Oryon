@@ -1,10 +1,25 @@
 #include "Fluxo.h"
 
+#include <algorithm>
+
 #include "Imagem.h"
 
 namespace {
 
 constexpr LONG kMaxPedidos = 1000;
+
+/// O texto da tela de espera, embutido na DLL.
+const uint8_t* textoDeEspera() {
+    static const uint8_t* texto = [] {
+        HMODULE eu = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&kMaxPedidos), &eu);
+        const HRSRC r = FindResourceW(eu, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(10)); // 10 = RCDATA
+        if (!r || SizeofResource(eu, r) != kTextoLargura * kTextoAltura) return static_cast<const uint8_t*>(nullptr);
+        return static_cast<const uint8_t*>(LockResource(LoadResource(eu, r)));
+    }();
+    return texto;
+}
 
 HRESULT criarTipo(REFGUID formato, UINT32 passo, UINT32 bytes, IMFMediaType** saida) {
     ComPtr<IMFMediaType> t;
@@ -28,8 +43,10 @@ HRESULT criarTipo(REFGUID formato, UINT32 passo, UINT32 bytes, IMFMediaType** sa
 
 } // namespace
 
-HRESULT Fluxo::RuntimeClassInitialize(IMFMediaSource* fonte) {
+HRESULT Fluxo::RuntimeClassInitialize(IMFMediaSource* fonte, const std::wstring& usuario) {
     fonte_ = fonte;
+    usuario_ = usuario;
+    if (!textoDeEspera()) return E_UNEXPECTED;
     parar_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!parar_) return HRESULT_FROM_WIN32(GetLastError());
     TENTE(MFCreateEventQueue(&fila_));
@@ -78,7 +95,9 @@ HRESULT Fluxo::Iniciar(IMFMediaType* tipo) {
         haPedido_ = CreateSemaphoreW(nullptr, 0, kMaxPedidos, nullptr);
         if (!haPedido_) return HRESULT_FROM_WIN32(GetLastError());
         formato_ = formato;
-        inicio_ = MFGetSystemTime();
+        entregue_ = 0;
+        // Sem a memória compartilhada a câmera ainda serve a tela de espera, com o aviso de erro
+        if (!ponte_.Aberta()) ponte_.Criar(usuario_);
         ResetEvent(parar_);
         estado_ = MF_STREAM_STATE_RUNNING;
         fila = fila_;
@@ -110,6 +129,7 @@ HRESULT Fluxo::Parar() {
         if (!fila_) return MF_E_SHUTDOWN;
         if (estado_ == MF_STREAM_STATE_STOPPED) return S_OK;
         pedidos_.clear();
+        ponte_.Fechar();
         if (alocador_) alocador_->UninitializeSampleAllocator();
         estado_ = MF_STREAM_STATE_STOPPED;
         fila = fila_;
@@ -121,6 +141,7 @@ void Fluxo::Encerrar() {
     std::lock_guard umaPorVez(transicao_);
     PararThread();
     std::lock_guard g(trava_);
+    ponte_.Fechar();
     if (fila_) fila_->Shutdown();
     if (alocador_) alocador_->UninitializeSampleAllocator();
     pedidos_.clear();
@@ -157,21 +178,12 @@ void Fluxo::Produzir() {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const HANDLE relogio = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     const HANDLE porPedido[] = {parar_, haPedido_};
-    const HANDLE porTempo[] = {parar_, relogio};
-    LONGLONG proximo = MFGetSystemTime();
+    LONGLONG ultimaEntrega = 0;
     uint64_t numero = 0;
 
     while (relogio && WaitForMultipleObjects(2, porPedido, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
-        const LONGLONG agora = MFGetSystemTime();
-        if (proximo > agora) {
-            LARGE_INTEGER espera;
-            espera.QuadPart = agora - proximo; // negativo = relativo
-            SetWaitableTimer(relogio, &espera, 0, nullptr, nullptr, FALSE);
-            if (WaitForMultipleObjects(2, porTempo, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
-        } else if (agora - proximo > kDuracaoQuadro) {
-            proximo = agora; // atrasou: segue do agora, sem disparar uma rajada
-        }
-        proximo += kDuracaoQuadro;
+        if (!EsperarImagem(relogio, ultimaEntrega)) break;
+        ultimaEntrega = MFGetSystemTime();
 
         ComPtr<IUnknown> token;
         {
@@ -196,6 +208,27 @@ void Fluxo::Produzir() {
     if (relogio) CloseHandle(relogio);
     else QueueEvent(MEError, GUID_NULL, E_FAIL, nullptr);
     if (SUCCEEDED(com)) CoUninitialize();
+}
+
+/// Entrega assim que o celular manda uma imagem nova, em vez de seguir um relógio próprio, que
+/// somaria até um quadro de atraso. Se ela não vem, repete a última para o vídeo não parar.
+/// @return false se é para parar
+bool Fluxo::EsperarImagem(HANDLE relogio, LONGLONG ultimaEntrega) {
+    const HANDLE eventos[] = {parar_, relogio};
+    const LONGLONG cedo = ultimaEntrega + kDuracaoQuadro * 2 / 3; // segura rajadas da rede
+    const LONGLONG tarde = ultimaEntrega + (entregue_ ? kDuracaoQuadro * 3 / 2 : kDuracaoQuadro);
+    for (;;) {
+        const LONGLONG agora = MFGetSystemTime();
+        if (agora >= tarde) return true;
+        if (agora >= cedo) {
+            const uint64_t n = ponte_.Ultimo();
+            if (n != 0 && n != entregue_) return true;
+        }
+        LARGE_INTEGER espera;
+        espera.QuadPart = -(agora < cedo ? cedo - agora : std::min<LONGLONG>(tarde - agora, 20'000)); // olha a cada 2 ms
+        SetWaitableTimer(relogio, &espera, 0, nullptr, nullptr, FALSE);
+        if (WaitForMultipleObjects(2, eventos, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) return false;
+    }
 }
 
 HRESULT Fluxo::Entregar(IUnknown* token, uint64_t numero) {
@@ -235,16 +268,20 @@ HRESULT Fluxo::Preencher(IMFSample* amostra, uint64_t numero) {
     if (passo < minimo || tamanho < static_cast<DWORD>(passo) * linhas) {
         hr = MF_E_BUFFERTOOSMALL;
     } else {
-        const uint64_t ms = (MFGetSystemTime() - inicio_) / 10'000;
-        if (nv12) {
-            desenharTeste({linha0, passo, linha0 + passo * LONG(kAltura), passo, int(kLargura), int(kAltura)}, numero, ms);
-        } else {
+        const QuadroNv12 destino{linha0, int(passo), linha0 + passo * LONG(kAltura), int(passo), int(kLargura), int(kAltura)};
+        const auto copiar = [&](const QuadroNv12& q) {
+            if (nv12) copiarNv12(q, destino);
+            else nv12ParaYuy2(q, linha0, passo);
+        };
+        ponte_.AvisarLeitura();
+        entregue_ = ponte_.Copiar(copiar);
+        if (entregue_ == 0) {
             try {
-                rascunho_.resize(kLargura * kAltura * 3 / 2);
+                rascunho_.resize(ponte::kQuadro);
                 const QuadroNv12 q{rascunho_.data(), int(kLargura), rascunho_.data() + kLargura * kAltura,
                                    int(kLargura), int(kLargura), int(kAltura)};
-                desenharTeste(q, numero, ms);
-                nv12ParaYuy2(q, linha0, passo);
+                desenharEspera(q, textoDeEspera(), numero, !ponte_.Aberta() || usuario_.empty());
+                copiar(q);
             } catch (...) {
                 hr = E_OUTOFMEMORY;
             }

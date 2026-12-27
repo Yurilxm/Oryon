@@ -16,6 +16,8 @@ public sealed unsafe partial class Decodificador : IDisposable
 
     private nint _d;
 
+    internal nint Ponteiro => _d;
+
     public int Largura { get; private set; }
     public int Altura { get; private set; }
 

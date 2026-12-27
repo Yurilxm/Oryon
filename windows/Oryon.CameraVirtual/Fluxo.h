@@ -6,13 +6,15 @@
 #include <thread>
 #include <vector>
 
+#include "Ponte.h"
+
 /// O único fluxo de vídeo da câmera. Uma thread entrega os quadros no ritmo certo.
 class Fluxo : public RuntimeClass<RuntimeClassFlags<ClassicCom>,
                                   ChainInterfaces<IMFMediaStream2, IMFMediaStream, IMFMediaEventGenerator>,
                                   IKsControl> {
 public:
     ~Fluxo() override;
-    HRESULT RuntimeClassInitialize(IMFMediaSource* fonte);
+    HRESULT RuntimeClassInitialize(IMFMediaSource* fonte, const std::wstring& usuario);
 
     HRESULT Iniciar(IMFMediaType* tipo);
     HRESULT Parar();
@@ -42,6 +44,7 @@ private:
     HRESULT Fila(IMFMediaEventQueue** saida);
     void PararThread();
     void Produzir();
+    bool EsperarImagem(HANDLE relogio, LONGLONG ultimaEntrega);
     HRESULT Entregar(IUnknown* token, uint64_t numero);
     HRESULT Preencher(IMFSample* amostra, uint64_t numero);
 
@@ -60,6 +63,8 @@ private:
     HANDLE parar_ = nullptr;
     HANDLE haPedido_ = nullptr;
     GUID formato_ = MFVideoFormat_NV12;
-    LONGLONG inicio_ = 0;
+    std::wstring usuario_;
+    ponte::Leitor ponte_;
+    uint64_t entregue_ = 0; // último quadro do celular entregue; 0 = tela de espera
     std::vector<uint8_t> rascunho_;
 };

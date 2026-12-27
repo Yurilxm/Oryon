@@ -86,6 +86,85 @@ void desenharTeste(const QuadroNv12& q, uint64_t numeroDoQuadro, uint64_t ms) {
     }
 }
 
+void desenharEspera(const QuadroNv12& q, const uint8_t* texto, uint64_t numeroDoQuadro, bool erro) {
+    retangulo(q, 0, 0, q.largura, q.altura, kPreto);
+    if (q.largura < kTextoLargura || q.altura < kTextoAltura * 2) return;
+    const int x0 = (q.largura - kTextoLargura) / 2;
+    const int y0 = (q.altura - kTextoAltura) / 2;
+    for (int j = 0; j < kTextoAltura; ++j) {
+        uint8_t* linha = q.y + ptrdiff_t(y0 + j) * q.passoY + x0;
+        for (int i = 0; i < kTextoLargura; ++i)
+            linha[i] = static_cast<uint8_t>(kPreto.y + texto[j * kTextoLargura + i] * (kBranco.y - kPreto.y) / 255);
+    }
+    constexpr int trilho = 240, ponto = 12;
+    const int volta = 2 * (trilho - ponto);
+    const int p = static_cast<int>(numeroDoQuadro * 4 % volta);
+    retangulo(q, (q.largura - trilho) / 2 + (p < volta / 2 ? p : volta - p), y0 + kTextoAltura + 40, ponto, ponto,
+              erro ? kBarras[5] : kBranco);
+}
+
+void copiarNv12(const QuadroNv12& o, const QuadroNv12& d) {
+    for (int j = 0; j < o.altura; ++j) std::memcpy(d.y + ptrdiff_t(j) * d.passoY, o.y + ptrdiff_t(j) * o.passoY, o.largura);
+    for (int j = 0; j < o.altura / 2; ++j)
+        std::memcpy(d.uv + ptrdiff_t(j) * d.passoUv, o.uv + ptrdiff_t(j) * o.passoUv, o.largura);
+}
+
+namespace {
+
+/// Amostra bilinear de um plano com C bytes por ponto. l, a: origem; dl, da: destino, já de pé.
+template <int C>
+void ajustarPlano(const uint8_t* o, int passoO, int l, int a, int rotacao, uint8_t* d, int passoD, int dl, int da) {
+    const bool deitado = rotacao % 180 != 0;
+    // Posição na origem em 16.16: começo + i * porColuna + j * porLinha, pelo centro dos pontos
+    const int64_t um = 65536;
+    const int64_t ex = um * (deitado ? a : l) / dl, ey = um * (deitado ? l : a) / da;
+    const int64_t cx = ex / 2 - um / 2, cy = ey / 2 - um / 2;
+    const int64_t maxX = um * (l - 1), maxY = um * (a - 1);
+    for (int j = 0; j < da; ++j) {
+        uint8_t* linha = d + ptrdiff_t(j) * passoD;
+        for (int i = 0; i < dl; ++i) {
+            const int64_t u = cx + i * ex, v = cy + j * ey; // na imagem já de pé
+            int64_t x = u, y = v;
+            if (rotacao == 90) { x = v; y = maxY - u; }
+            else if (rotacao == 180) { x = maxX - u; y = maxY - v; }
+            else if (rotacao == 270) { x = maxX - v; y = u; }
+            x = std::clamp<int64_t>(x, 0, maxX);
+            y = std::clamp<int64_t>(y, 0, maxY);
+            const int xi = int(x >> 16), yi = int(y >> 16);
+            const int fx = int(x & 0xFFFF) >> 8, fy = int(y & 0xFFFF) >> 8;
+            const uint8_t* p = o + ptrdiff_t(yi) * passoO + ptrdiff_t(xi) * C;
+            const int dx = xi + 1 < l ? C : 0;
+            const ptrdiff_t dy = yi + 1 < a ? passoO : 0;
+            for (int c = 0; c < C; ++c) {
+                const int cima = p[c] * (256 - fx) + p[c + dx] * fx;
+                const int baixo = p[c + dy] * (256 - fx) + p[c + dy + dx] * fx;
+                linha[i * C + c] = static_cast<uint8_t>((cima * (256 - fy) + baixo * fy + 32768) >> 16);
+            }
+        }
+    }
+}
+
+} // namespace
+
+void compor(const QuadroNv12& o, int rotacao, const QuadroNv12& d) {
+    const bool deitado = rotacao % 180 != 0;
+    const int l = deitado ? o.altura : o.largura, a = deitado ? o.largura : o.altura;
+    if (l < 2 || a < 2) return retangulo(d, 0, 0, d.largura, d.altura, kPreto);
+    int dl = d.largura, da = d.altura;
+    if (int64_t(l) * da > int64_t(a) * dl) da = std::max(2, int(int64_t(dl) * a / l) & ~1);
+    else dl = std::max(2, int(int64_t(da) * l / a) & ~1);
+    const int x = (d.largura - dl) / 2 & ~1, y = (d.altura - da) / 2 & ~1;
+    if (rotacao == 0 && dl == o.largura && da == o.altura && dl == d.largura && da == d.altura) return copiarNv12(o, d);
+
+    retangulo(d, 0, 0, d.largura, y, kPreto);
+    retangulo(d, 0, y + da, d.largura, d.altura - y - da, kPreto);
+    retangulo(d, 0, y, x, da, kPreto);
+    retangulo(d, x + dl, y, d.largura - x - dl, da, kPreto);
+    ajustarPlano<1>(o.y, o.passoY, o.largura, o.altura, rotacao, d.y + ptrdiff_t(y) * d.passoY + x, d.passoY, dl, da);
+    ajustarPlano<2>(o.uv, o.passoUv, o.largura / 2, o.altura / 2, rotacao, d.uv + ptrdiff_t(y / 2) * d.passoUv + x, d.passoUv,
+                    dl / 2, da / 2);
+}
+
 void nv12ParaYuy2(const QuadroNv12& q, uint8_t* destino, int passo) {
     for (int j = 0; j < q.altura; ++j) {
         const uint8_t* y = q.y + j * q.passoY;

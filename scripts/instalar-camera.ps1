@@ -8,7 +8,7 @@ $destino = Join-Path $env:ProgramFiles 'Oryon'
 foreach ($a in 'OryonCameraVirtual.dll', 'oryon-camera.exe') {
     if (-not (Test-Path (Join-Path $origem $a))) { throw "Falta $a. Rode scripts\compilar.ps1 antes." }
 }
-if (Get-Process oryon-camera -ErrorAction SilentlyContinue) { throw 'Feche o oryon-camera (Ctrl+C) antes de instalar.' }
+if (Get-Process oryon-camera, Oryon -ErrorAction SilentlyContinue) { throw 'Feche o Oryon e o oryon-camera (Ctrl+C) antes de instalar.' }
 New-Item -ItemType Directory -Force $destino | Out-Null
 try {
     Copy-Item (Join-Path $origem 'OryonCameraVirtual.dll'), (Join-Path $origem 'oryon-camera.exe') $destino -Force

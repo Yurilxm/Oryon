@@ -7,6 +7,7 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 
+#include <functional>
 #include <set>
 
 struct Medicao {
@@ -19,7 +20,8 @@ struct Medicao {
     }
 };
 
-inline Medicao medir(IMFMediaSource* fonte, REFGUID formato, UINT32 largura, UINT32 altura, int pedidos) {
+inline Medicao medir(IMFMediaSource* fonte, REFGUID formato, UINT32 largura, UINT32 altura, int pedidos,
+                     const std::function<void(const BYTE*)>& aoLer = {}) {
     using Microsoft::WRL::ComPtr;
     Medicao m;
     const auto passo = [&m](HRESULT hr) { m.hr = hr; return SUCCEEDED(hr); };
@@ -47,6 +49,7 @@ inline Medicao medir(IMFMediaSource* fonte, REFGUID formato, UINT32 largura, UIN
         BYTE* dados = nullptr;
         DWORD n = 0;
         if (!passo(amostra->ConvertToContiguousBuffer(&buffer)) || !passo(buffer->Lock(&dados, nullptr, &n))) break;
+        if (aoLer) aoLer(dados);
         unsigned long long h = 14695981039346656037ULL; // FNV-1a
         for (DWORD i = 0; i < n; ++i) h = (h ^ dados[i]) * 1099511628211ULL;
         buffer->Unlock();

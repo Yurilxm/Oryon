@@ -39,7 +39,7 @@ public sealed class RelogioRemoto
     }
 }
 
-public sealed record Resumo(int Quadros, double Fps, double MedianaMs, double P95Ms, double MaximoMs, long Perdidos, double MaiorPausaMs);
+public sealed record Resumo(int Quadros, double Fps, double MedianaMs, double P95Ms, double MaximoMs, long Perdidos, double MaiorPausaMs, double Segundos);
 
 /// <summary>Atraso e perdas. Guarda tudo em baldes de 1 ms: medir por horas não gasta memória.</summary>
 public sealed class Medidor
@@ -81,7 +81,7 @@ public sealed class Medidor
         {
             var tempo = (_ultimo - _primeiro) / 1e6;
             var r = new Resumo(_quadros, _quadros > 1 && tempo > 0 ? (_quadros - 1) / tempo : 0, Percentil(0.5), Percentil(0.95), _maximo,
-                _perdidos, _maiorPausa / 1000.0);
+                _perdidos, _maiorPausa / 1000.0, _quadros > 1 ? tempo : 0);
             if (zerar)
             {
                 Array.Clear(_baldes);

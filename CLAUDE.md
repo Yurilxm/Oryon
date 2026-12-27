@@ -19,6 +19,7 @@ O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depend
 - A DLL (`windows/Oryon.CameraVirtual`) roda em serviços do Windows, com outra conta. Ela só entrega quadros: rede, decodificação e arquivos do usuário ficam no app.
 - O registro é em HKLM e a DLL fica em Arquivos de Programas; na pasta do usuário os serviços não a leem.
 - Em `Fluxo`, a thread de quadros nunca pega `transicao_`: quem para a thread espera por ela segurando essa trava.
+- O vídeo entra na DLL só por `comum/Ponte.h`. Quem cria a memória é a DLL, com acesso só para quem ligou a câmera. Mudou o formato: troque o número no nome e o teste em C# que o confere.
 - Retire a câmera com `Remove()`, sem `Shutdown()` antes.
 - `comum/Imagem.*` é C++ puro, testável sem câmera.
 - O PC sempre inicia a conexão: a rede deste PC é "Pública" e o firewall barra a entrada.
@@ -26,6 +27,6 @@ O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depend
 - O certificado do celular é autoassinado e aceito de propósito; quem garante a identidade é a prova do código, presa a ele. Não retire essa conferência.
 - A câmera do celular só liga com um PC autenticado.
 - Fila cheia descarta até o próximo quadro-chave: não aumente a fila para "resolver" perda, isso vira atraso.
-- `Decodificador.cpp`: amostra de saída nova a cada quadro; reaproveitar dá E_FAIL.
+- `Nativo.cpp`: amostra de saída nova a cada quadro; reaproveitar dá E_FAIL.
 - Scripts `.ps1` em UTF-8 com BOM (PowerShell 5.1).
 - Celular: sempre `adb -s SERIAL`, e só consultas, salvo pedido.
