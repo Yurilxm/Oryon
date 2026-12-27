@@ -34,5 +34,6 @@ Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do 
 - WhatsApp: vídeo do moto g17 na chamada. Câmera traseira boa; frontal bem escura.
 - Pendente: 15 minutos seguidos com a linha "Sessão" (fps, atraso, quedas), o relato do outro participante (barras em pé, sem espelhar) e os demais apps.
 - Frontal escura, lido no Android com ela ligada: exposição de 30 ms, no teto para 30 fps; ISO 914, de até 3200 sem ganho digital; compensação 0; medição já estabilizada. Há folga para clarear sem perder fps. O sensor aceita compensação de -2 a +2 EV, em passos de 0,5.
+- App 0.3.0: brilho de -2 a +2 EV por câmera (frontal começa em +1), sem parar o vídeo, e "Pouca luz", que no moto g17 deve usar a faixa de 15 a 20 fps. Testado no emulador; falta ver o resultado no moto g17. Com "Pouca luz" ligado, o critério de 28 fps não se aplica.
 - Outro app que use a câmera no celular, como o WhatsApp dele, toma a câmera do Oryon, e a transmissão para. Retomar sozinho fica para a Etapa 4.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.
