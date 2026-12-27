@@ -11,8 +11,8 @@ android {
         applicationId = "com.oryon.app"
         minSdk = 29 // TLS 1.3 do sistema
         targetSdk = 36 // 37 exige a permissão ACCESS_LOCAL_NETWORK
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "0.3.0"
     }
 
     compileOptions {

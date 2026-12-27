@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -27,11 +30,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.oryon.app.Estado
+import com.oryon.app.camera.Ajuste
 import com.oryon.app.rede.Codigo
+import kotlin.math.roundToInt
 
 private val Cores = darkColorScheme(
     primary = Color(0xFF4FC3F7),
@@ -49,12 +58,14 @@ val Estado.ativo get() = this is Estado.Preparando || this is Estado.Aguardando 
 fun TelaPrincipal(
     estado: Estado,
     frontal: Boolean,
+    ajuste: Ajuste,
     endereco: String?,
     codigo: String,
     cameraNegada: Boolean,
     aoIniciar: () -> Unit,
     aoParar: () -> Unit,
     aoTrocar: () -> Unit,
+    aoAjustar: (Ajuste) -> Unit,
     aoNovoCodigo: () -> Unit,
     aoAbrirAjustes: () -> Unit,
 ) = MaterialTheme(colorScheme = Cores) {
@@ -88,6 +99,7 @@ fun TelaPrincipal(
                 Text("Câmera ${if (frontal) "frontal" else "traseira"}", Modifier.weight(1f))
                 OutlinedButton(aoTrocar) { Text("Trocar") }
             }
+            Imagem(ajuste, aoAjustar)
             if (estado.ativo) {
                 OutlinedButton(aoParar, Modifier.fillMaxWidth()) { Text("Parar") }
             } else {
@@ -98,6 +110,31 @@ fun TelaPrincipal(
                 TextButton(aoAbrirAjustes) { Text("Abrir ajustes do app") }
             }
         }
+    }
+}
+
+@Composable
+private fun Imagem(ajuste: Ajuste, aoAjustar: (Ajuste) -> Unit) = Column {
+    Text("Brilho ${Ajuste.legivel(ajuste.brilho)}")
+    Slider(
+        value = ajuste.brilho.toFloat(),
+        onValueChange = { aoAjustar(ajuste.copy(brilho = it.roundToInt())) },
+        valueRange = -Ajuste.LIMITE.toFloat()..Ajuste.LIMITE.toFloat(),
+        steps = Ajuste.LIMITE * 2 - 1,
+        modifier = Modifier.semantics {
+            contentDescription = "Brilho"
+            stateDescription = Ajuste.legivel(ajuste.brilho)
+        },
+    )
+    Row(
+        Modifier.fillMaxWidth().toggleable(ajuste.poucaLuz, role = Role.Switch) { aoAjustar(ajuste.copy(poucaLuz = it)) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Pouca luz")
+            Rotulo("Clareia mais, com vídeo menos fluido")
+        }
+        Switch(ajuste.poucaLuz, onCheckedChange = null)
     }
 }
 

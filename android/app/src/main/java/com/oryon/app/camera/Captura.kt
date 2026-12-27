@@ -5,6 +5,7 @@ import android.util.Range
 import android.util.Size
 import android.view.OrientationEventListener
 import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.Preview
@@ -31,6 +32,8 @@ class Captura(
     private val principal = ContextCompat.getMainExecutor(contexto)
     private var provedor: ProcessCameraProvider? = null
     private var uso: Preview? = null
+    private var camera: Camera? = null
+    private var ajuste = Ajuste()
     private var codificador: Codificador? = null
 
     private val posicao = object : OrientationEventListener(contexto) {
@@ -40,11 +43,15 @@ class Captura(
     }
 
     /** Pode ser chamado de novo para trocar de câmera. */
-    suspend fun ligar(frontal: Boolean) {
+    suspend fun ligar(frontal: Boolean, ajuste: Ajuste) {
         val p = provedor ?: ProcessCameraProvider.awaitInstance(contexto).also { provedor = it }
         val seletor = if (frontal) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         if (!p.hasCamera(seletor)) return aoFalhar("Este celular não tem essa câmera")
         p.unbindAll()
+        camera = null
+        this.ajuste = ajuste
+        val faixas = p.getCameraInfo(seletor).supportedFrameRateRanges.map { it.lower..it.upper }
+        val fps = Ajuste.faixa(ajuste.poucaLuz, Codificador.FPS, faixas)
         val novo = Preview.Builder()
             .setResolutionSelector(
                 ResolutionSelector.Builder()
@@ -54,12 +61,15 @@ class Captura(
                     )
                     .build()
             )
-            .setTargetFrameRate(Range(Codificador.FPS, Codificador.FPS))
+            .setTargetFrameRate(Range(fps.first, fps.last))
             .build()
         novo.setSurfaceProvider(principal) { entregar(it, frontal) }
         uso = novo
         try {
-            p.bindToLifecycle(dono, seletor, novo).cameraInfo.cameraState.observe(dono) { estado ->
+            val ligada = p.bindToLifecycle(dono, seletor, novo)
+            camera = ligada
+            aplicarBrilho()
+            ligada.cameraInfo.cameraState.observe(dono) { estado ->
                 val erro = estado.error ?: return@observe
                 if (uso === novo) aoFalhar(explicar(erro.code))
             }
@@ -69,9 +79,26 @@ class Captura(
         }
     }
 
+    /** @return false se a mudança só vale religando a câmera */
+    fun ajustar(novo: Ajuste): Boolean {
+        if (novo.poucaLuz != ajuste.poucaLuz) return false
+        ajuste = novo
+        aplicarBrilho()
+        return true
+    }
+
+    private fun aplicarBrilho() {
+        val c = camera ?: return
+        val e = c.cameraInfo.exposureState
+        if (!e.isExposureCompensationSupported) return
+        val faixa = e.exposureCompensationRange
+        c.cameraControl.setExposureCompensationIndex(ajuste.indice(e.exposureCompensationStep.toFloat(), faixa.lower, faixa.upper))
+    }
+
     fun desligar() {
         posicao.disable()
         uso = null
+        camera = null
         provedor?.unbindAll()
     }
 
