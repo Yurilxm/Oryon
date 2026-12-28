@@ -40,7 +40,7 @@ public class UnidadeTestes
         Assert.Equal(("192.168.0.1", "192.168.0.254"), (casa[0], casa[^1]));
         Assert.DoesNotContain("192.168.0.20", casa);
         Assert.Equal(253, Procura.Faixa(System.Net.IPAddress.Parse("10.1.2.3"), 8).Count()); // rede enorme: só os próximos
-        Assert.Empty(Procura.Faixa(System.Net.IPAddress.Parse("100.64.0.9"), 10)); // Tailscale
+        Assert.Empty(Procura.Faixa(System.Net.IPAddress.Parse("100.64.0.9"), 10)); // VPN
         Assert.Empty(Procura.Faixa(System.Net.IPAddress.Parse("8.8.8.8"), 24)); // internet
     }
 

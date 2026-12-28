@@ -74,7 +74,7 @@ public static class Procura
         }
     }
 
-    /// <summary>Os endereços da rede de casa: só placas com roteador, o que deixa de fora VPNs como Tailscale e Radmin.</summary>
+    /// <summary>Os endereços da rede de casa: só placas com roteador, o que deixa de fora as VPNs.</summary>
     public static List<IPAddress> Vizinhos()
     {
         var todos = new List<IPAddress>();
