@@ -24,7 +24,7 @@ public sealed class TransporteTls(string endereco, int porta = Protocolo.Porta) 
     public async Task<IConexao> ConectarAsync(CancellationToken parar)
     {
         using var prazo = CancellationTokenSource.CreateLinkedTokenSource(parar);
-        prazo.CancelAfter(TimeSpan.FromSeconds(5));
+        prazo.CancelAfter(TimeSpan.FromSeconds(3)); // rede de casa: mais que isso é celular ausente
         var tcp = new TcpClient { NoDelay = true };
         try
         {

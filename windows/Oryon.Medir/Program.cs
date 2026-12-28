@@ -5,7 +5,7 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var opcoes = new Dictionary<string, string>();
 for (var i = 0; i + 1 < args.Length; i += 2) opcoes[args[i]] = args[i + 1];
 var guardada = Configuracao.Ler();
-var endereco = opcoes.GetValueOrDefault("--endereco") ?? guardada?.Endereco;
+var endereco = opcoes.GetValueOrDefault("--endereco") ?? guardada?.Endereco; // se mudou, procura na rede
 var codigo = opcoes.GetValueOrDefault("--codigo") ?? guardada?.Codigo;
 var segundos = int.Parse(opcoes.GetValueOrDefault("--segundos") ?? "600");
 if (args.Length % 2 != 0 || endereco is null || codigo is null || Codigo.Segredo(codigo) is not { } segredo)
@@ -17,7 +17,7 @@ if (args.Length % 2 != 0 || endereco is null || codigo is null || Codigo.Segredo
 
 using var fim = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; fim.Cancel(); };
-var cliente = new Cliente(new TransporteTls(endereco), segredo);
+var cliente = new Cliente(new TransporteLocal(segredo, endereco), segredo);
 var quedas = 0;
 var conectado = false;
 var parada = new TaskCompletionSource(); // a pessoa tocou em Parar no celular: não é queda

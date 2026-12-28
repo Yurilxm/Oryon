@@ -8,6 +8,11 @@ public static class Codigo
 {
     private const string Letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
+    public static string Gerar() => System.Security.Cryptography.RandomNumberGenerator.GetString(Letras, 16);
+
+    /// <summary>O que o QR de pareamento leva.</summary>
+    public static string Qr(string codigo) => "oryon:1:" + codigo;
+
     /// <returns>O segredo, ou null se o texto não é um código válido.</returns>
     public static byte[]? Segredo(string texto)
     {

@@ -11,7 +11,7 @@ public enum Situacao { Conectando, Conectado, SemResposta, CodigoErrado, Substit
 public sealed class Cliente(ITransporte transporte, byte[] segredo)
 {
     private static readonly TimeSpan Silencio = TimeSpan.FromSeconds(5);
-    private static readonly double[] Esperas = [0.3, 1, 2, 3];
+    private static readonly double[] Esperas = [0.3, 1];
 
     public Medidor Medidor { get; } = new();
 

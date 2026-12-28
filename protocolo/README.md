@@ -28,6 +28,19 @@ O código mostrado no celular são 80 bits em Base32 (16 letras). O certificado 
 
 Rótulos ASCII: `oryon-1-pc` e `oryon-1-celular`. Um intermediário apresenta outro certificado, e a prova não confere. Antes da prova do PC, o celular não liga a câmera nem envia nada além do OLA.
 
+## Pareamento por QR
+
+O PC sorteia um código novo e mostra `oryon:1:CÓDIGO` em um QR. O celular lê, passa a usar esse código e começa a transmitir. O código anterior deixa de valer: um celular fica pareado com um PC por vez.
+
+## Procura na rede (UDP 47800)
+
+Sem mDNS: muitos roteadores não repassam multicast entre o Wi-Fi e o cabo. O PC pergunta direto a cada endereço da rede de casa, começando pelo último usado, e só o celular que tem o mesmo código responde.
+
+- Pergunta: `ORYP`, versão u8, número único (16), prova (16)
+- Resposta: `ORYR`, versão u8, prova (16)
+
+Prova: os 16 primeiros bytes de `HMAC-SHA256(segredo, rótulo + número)`, com os rótulos `oryon-1-procura` e `oryon-1-achado`. Pergunta errada fica sem resposta. A resposta é menor que a pergunta e só indica o endereço: quem garante a identidade continua sendo a autenticação da conexão.
+
 O número do quadro conta também os descartados pelo celular, para o PC medir a perda.
 
 `vetores.txt` é lido pelos testes dos dois lados.

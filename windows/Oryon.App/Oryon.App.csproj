@@ -4,5 +4,6 @@
     <AssemblyName>Oryon</AssemblyName>
     <UseWPF>true</UseWPF>
   </PropertyGroup>
+  <ItemGroup><PackageReference Include="QRCoder" Version="1.10.0" /></ItemGroup>
   <ItemGroup><ProjectReference Include="..\Oryon.Core\Oryon.Core.csproj" /></ItemGroup>
 </Project>

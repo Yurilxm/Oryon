@@ -63,6 +63,7 @@ fun TelaPrincipal(
     codigo: String,
     cameraNegada: Boolean,
     aoIniciar: () -> Unit,
+    aoParear: () -> Unit,
     aoParar: () -> Unit,
     aoTrocar: () -> Unit,
     aoAjustar: (Ajuste) -> Unit,
@@ -78,7 +79,10 @@ fun TelaPrincipal(
             Situacao(estado)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Rotulo("Endereço para digitar no computador")
+                    // Desligado em vez de sumir: os botões abaixo não podem mudar de lugar sob o dedo
+                    OutlinedButton(aoParear, Modifier.fillMaxWidth(), enabled = !estado.ativo) { Text("Parear com o computador") }
+                    Spacer(Modifier.height(8.dp))
+                    Rotulo("Se preferir digitar no computador: endereço")
                     Text(
                         endereco ?: "Conecte o celular ao Wi-Fi",
                         style = MaterialTheme.typography.titleLarge,
@@ -91,7 +95,6 @@ fun TelaPrincipal(
                         style = MaterialTheme.typography.titleLarge,
                         fontFamily = FontFamily.Monospace,
                     )
-                    // Desligado em vez de sumir: os botões abaixo não podem mudar de lugar sob o dedo
                     TextButton(aoNovoCodigo, enabled = !estado.ativo) { Text("Gerar outro código") }
                 }
             }

@@ -20,6 +20,10 @@ class Identidade(contexto: Context) {
     @Synchronized
     fun novoCodigo(): String = Codigo.gerar().also { guardado.edit(commit = true) { putString("codigo", it) } }
 
+    /** Passa a usar o código que o PC mostrou no QR. */
+    @Synchronized
+    fun adotar(codigo: String) = guardado.edit(commit = true) { putString("codigo", codigo) }
+
     /** Demora na primeira vez: chame fora da tela. */
     @Synchronized
     fun abrir(): Pair<SSLContext, Autenticacao> {

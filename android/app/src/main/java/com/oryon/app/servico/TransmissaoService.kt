@@ -24,6 +24,8 @@ import com.oryon.app.R
 import com.oryon.app.camera.Captura
 import com.oryon.app.camera.Codificador
 import com.oryon.app.camera.Formato
+import com.oryon.app.rede.Codigo
+import com.oryon.app.rede.Procura
 import com.oryon.app.rede.Protocolo
 import com.oryon.app.rede.Servidor
 import com.oryon.app.rede.Sessao
@@ -45,6 +47,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private lateinit var acordado: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
     private var servidor: Servidor? = null
+    private var procura: Procura? = null
     private var ligando: Job? = null
     private var formato: Formato? = null
     private var cameraLigada = false
@@ -101,6 +104,12 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
                 }
                 mostrar(Estado.Aguardando)
                 servidor?.iniciar()
+                procura = try {
+                    Procura(Codigo.segredo(app.identidade.codigo)).also { it.iniciar() }
+                } catch (e: IOException) { // dá para conectar pelo endereço
+                    Log.w(TAG, "Sem procura na rede", e)
+                    null
+                }
             } catch (e: IOException) {
                 falhar("A porta ${Protocolo.PORTA} está ocupada")
             } catch (e: java.security.GeneralSecurityException) {
@@ -210,6 +219,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     }
 
     override fun onDestroy() {
+        procura?.parar()
         servidor?.parar()
         servidor = null
         sessao = null

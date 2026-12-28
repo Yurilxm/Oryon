@@ -205,6 +205,30 @@ public class IntegracaoTestes
         finally { memoria?.Dispose(); }
     }
 
+    /// <summary>O celular mudou de endereço: 127.0.0.9 é o antigo, e quem responde agora é 127.0.0.1.</summary>
+    [Fact]
+    public async Task Acha_o_celular_em_outro_endereco()
+    {
+        using var celular = new CelularFalso();
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, celular.Porta));
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var p = await udp.ReceiveAsync();
+                var numero = p.Buffer[5..21];
+                if (Procura.Pergunta(CelularFalso.Segredo, numero).SequenceEqual(p.Buffer))
+                    await udp.SendAsync(Procura.Resposta(CelularFalso.Segredo, numero), p.RemoteEndPoint);
+            }
+        });
+        IPAddress[] rede = [.. Enumerable.Range(1, 60).Select(i => IPAddress.Parse($"127.0.0.{i}"))];
+        var transporte = new TransporteLocal(CelularFalso.Segredo, "127.0.0.9", celular.Porta, () => rede);
+        await using (await transporte.ConectarAsync(default)) Assert.Equal("127.0.0.1", transporte.Endereco);
+
+        // Outro código: o celular nem responde
+        Assert.Null(await Procura.AcharAsync(new byte[10], rede, TimeSpan.FromMilliseconds(400), default, celular.Porta));
+    }
+
     [Fact]
     public async Task Codigo_errado_para_sem_insistir()
     {

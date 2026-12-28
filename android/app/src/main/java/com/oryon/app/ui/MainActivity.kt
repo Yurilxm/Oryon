@@ -28,11 +28,13 @@ class MainActivity : ComponentActivity() {
     private var endereco by mutableStateOf<String?>(null)
     private var codigo by mutableStateOf("")
     private var cameraNegada by mutableStateOf(false)
+    private var lendoQr by mutableStateOf(false)
+    private var depoisDePermitir: () -> Unit = {}
 
     private val permissoes = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Sem a notificação ainda funciona; sem a câmera, não
         cameraNegada = !temCamera()
-        if (!cameraNegada) comandar(TransmissaoService.INICIAR)
+        if (!cameraNegada) depoisDePermitir()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +45,10 @@ class MainActivity : ComponentActivity() {
             val estado by app.estado.collectAsStateWithLifecycle()
             val frontal by app.frontal.collectAsStateWithLifecycle()
             val ajustes by app.ajustes.estado.collectAsStateWithLifecycle()
+            if (lendoQr) {
+                LeitorDeQr(aoLer = ::parear, aoVoltar = { lendoQr = false })
+                return@setContent
+            }
             TelaPrincipal(
                 estado = estado,
                 frontal = frontal,
@@ -50,7 +56,8 @@ class MainActivity : ComponentActivity() {
                 endereco = endereco,
                 codigo = codigo,
                 cameraNegada = cameraNegada,
-                aoIniciar = ::pedirEIniciar,
+                aoIniciar = { pedir { comandar(TransmissaoService.INICIAR) } },
+                aoParear = { pedir { lendoQr = true } },
                 aoParar = { comandar(TransmissaoService.PARAR) },
                 aoTrocar = { if (estado.ativo) comandar(TransmissaoService.TROCAR) else app.frontal.value = !frontal },
                 aoAjustar = { app.ajustes.mudar(frontal, it) },
@@ -71,7 +78,15 @@ class MainActivity : ComponentActivity() {
     private fun temCamera() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-    private fun pedirEIniciar() {
+    private fun parear(novo: String) {
+        app.identidade.adotar(novo)
+        codigo = novo
+        lendoQr = false
+        comandar(TransmissaoService.INICIAR)
+    }
+
+    private fun pedir(depois: () -> Unit) {
+        depoisDePermitir = depois
         endereco = enderecoNoWifi()
         val pedir = buildList {
             add(Manifest.permission.CAMERA)
