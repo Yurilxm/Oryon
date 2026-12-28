@@ -25,6 +25,7 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
     private var ignorados = 0
     private var assentou = false
     private var isoReal = Int.MAX_VALUE
+    private var tempoReal = Long.MAX_VALUE
 
     /** A câmera não obedeceu ao controle manual: fica no automático até religar. */
     var desistiu = false
@@ -34,9 +35,10 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
      * @param luma média da imagem, de 0 a 255
      * @param usada o que a câmera informou no quadro
      * @param brilho em EV
+     * @param poucaLuz deixa o fps cair até 15 quando a sensibilidade já está no limite
      * @return true se [manual] mudou
      */
-    fun medir(luma: Double, usada: Leitura, brilho: Float): Boolean {
+    fun medir(luma: Double, usada: Leitura, brilho: Float, poucaLuz: Boolean = false): Boolean {
         if (desistiu) return false
         val alvo = (ALVO * 2.0.pow(brilho / GAMA)).coerceIn(30.0, 190.0)
         val falta = (alvo / luma.coerceAtLeast(2.0)).pow(GAMA) // quantas vezes mais luz
@@ -46,7 +48,7 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
             val travado = usada.exposicaoNs >= EXPOSICAO_LONGA_NS && falta > 1.25
             if (!confirmar(travado)) return false
             totalDoAutomatico = usada.total
-            manual = repartir(usada.total * falta.coerceAtMost(2.0), brilho)
+            manual = repartir(usada.total * falta.coerceAtMost(2.0), brilho, poucaLuz)
             assentou = false
             return true
         }
@@ -56,7 +58,8 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
             if (++ignorados < ESPERA) return false
             ignorados = 0
             if (usada.total > totalDoAutomatico * 1.1) { // obedece até certo ponto: esse passa a ser o limite
-                isoReal = usada.iso
+                if (usada.iso < atual.iso * 0.9) isoReal = usada.iso
+                if (usada.exposicaoNs < atual.exposicaoNs * 0.9) tempoReal = usada.exposicaoNs
                 manual = usada
             } else {
                 desistiu = true
@@ -74,8 +77,13 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
             manual = null
             return true
         }
+        if (!poucaLuz && atual.exposicaoNs > TEMPO_NS) { // desligou o Pouca luz: os 30 fps voltam já
+            manual = repartir(atual.total, brilho, false)
+            assentou = false
+            return true
+        }
         if (falta in 0.85..1.18) return false // parado: mexer sempre faria a imagem pulsar
-        val novo = repartir(atual.total * falta.pow(0.6).coerceIn(0.5, 1.6), brilho)
+        val novo = repartir(atual.total * falta.pow(0.6).coerceIn(0.5, 1.6), brilho, poucaLuz)
         if (novo == atual) return false
         manual = novo
         assentou = false
@@ -89,18 +97,28 @@ class Exposicao(private val isoMinimo: Int, private val isoMaximo: Int, private 
         return true
     }
 
-    /** Tempo cheio primeiro: ISO baixo tem menos granulado. */
-    private fun repartir(total: Double, brilho: Float): Leitura {
-        val teto = (isoMaximo * 2.0.pow(brilho.coerceAtLeast(0f).toDouble())).toInt().coerceIn(isoMaximo, maxOf(isoMaximo, isoLimite)).coerceAtMost(isoReal)
+    /** Primeiro o tempo de um quadro, depois ISO, depois mais tempo (se puder) e só então ganho digital. */
+    private fun repartir(total: Double, brilho: Float, poucaLuz: Boolean): Leitura {
         val iso = (total / (TEMPO_NS / 1e6)).toInt()
-        if (iso >= isoMinimo) return Leitura(TEMPO_NS, iso.coerceAtMost(teto))
-        return Leitura((total / isoMinimo * 1e6).toLong().coerceAtLeast(1_000_000), isoMinimo)
+        if (iso < isoMinimo) return Leitura((total / isoMinimo * 1e6).toLong().coerceAtLeast(1_000_000), isoMinimo)
+        val analogico = minOf(isoMaximo, isoReal)
+        var ciclos = CICLOS
+        if (poucaLuz) while (ciclos < CICLOS_POUCA_LUZ && ciclos * CICLO_NS / 1e6 * analogico < total) ciclos++
+        val tempo = (ciclos * CICLO_NS).coerceAtMost(tempoReal)
+        val teto = (isoMaximo * 2.0.pow(brilho.coerceAtLeast(0f).toDouble())).toInt()
+            .coerceIn(isoMaximo, maxOf(isoMaximo, isoLimite)).coerceAtMost(isoReal)
+        return Leitura(tempo, (total / (tempo / 1e6)).toInt().coerceIn(minOf(isoMinimo, teto), teto))
     }
 
     companion object {
-        /** Quase o quadro inteiro a 30 fps, e perto de 4 ciclos da luz de 60 Hz, para ela não piscar. */
-        const val TEMPO_NS = 33_000_000L
-        const val QUADRO_NS = 33_333_333L
+        /** Um ciclo da luz de 60 Hz, com uma pequena folga para o sensor. Tempos inteiros não deixam a imagem piscar. */
+        private const val CICLO_NS = 8_250_000L
+        private const val CICLOS = 4 // 30 fps
+        private const val CICLOS_POUCA_LUZ = 8 // 15 fps
+        const val TEMPO_NS = CICLOS * CICLO_NS
+
+        /** Duração do quadro que comporta esse tempo de luz, nunca menor que a de 30 fps. */
+        fun quadroNs(exposicaoNs: Long) = maxOf(TEMPO_NS, exposicaoNs) * 100 / 99
         private const val EXPOSICAO_LONGA_NS = 28_000_000L
         private const val ESPERA = 15 // medidas, cerca de 3 s
         private const val ALVO = 110.0

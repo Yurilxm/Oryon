@@ -54,6 +54,8 @@ class Captura(
     private var ajuste = Ajuste()
     private var exposicao: Exposicao? = null
     private var medidas = 0
+    private var seletor: CameraSelector? = null
+    private val semControle = mutableSetOf<CameraSelector>() // prometem controle manual e não obedecem
     private val medidor = Executors.newSingleThreadExecutor()
 
     @Volatile
@@ -74,10 +76,11 @@ class Captura(
         p.unbindAll()
         camera = null
         this.ajuste = ajuste
-        val faixas = p.getCameraInfo(seletor).supportedFrameRateRanges.map { it.lower..it.upper }
-        val fps = Ajuste.faixa(ajuste.poucaLuz, Codificador.FPS, faixas)
         val info = Camera2CameraInfo.from(p.getCameraInfo(seletor))
-        exposicao = if (ajuste.poucaLuz) null else controle(info)
+        exposicao = if (seletor in semControle) null else controle(info)
+        this.seletor = seletor
+        val faixas = p.getCameraInfo(seletor).supportedFrameRateRanges.map { it.lower..it.upper }
+        val fps = Ajuste.faixa(ajuste.poucaLuz && exposicao == null, Codificador.FPS, faixas)
         usada = null
         val construtor = Preview.Builder()
             .setResolutionSelector(
@@ -153,7 +156,7 @@ class Captura(
     private fun ajustarSensor(luma: Double) {
         val e = exposicao ?: return
         val lida = usada ?: return
-        val mudou = e.medir(luma, lida, ajuste.brilho / 2f)
+        val mudou = e.medir(luma, lida, ajuste.brilho / 2f, ajuste.poucaLuz)
         if (++medidas % 50 == 0) { // a cada 10 s, para diagnóstico pelo cabo
             Log.i("OryonExposicao", "luma=${luma.toInt()} ${lida.exposicaoNs / 1000}us/ISO${lida.iso} ${if (e.manual != null) "manual" else "automático"}")
         }
@@ -162,6 +165,7 @@ class Captura(
         val m = e.manual
         Log.i("OryonExposicao", "luma=${luma.toInt()} usada=${lida.exposicaoNs / 1000}us/ISO${lida.iso} -> " +
             if (m != null) "${m.exposicaoNs / 1000}us/ISO${m.iso}" else if (e.desistiu) "automático (a câmera não obedeceu)" else "automático")
+        if (e.desistiu) seletor?.let(semControle::add)
         if (m == null) {
             c.clearCaptureRequestOptions()
             return
@@ -171,14 +175,14 @@ class Captura(
                 .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
                 .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, m.exposicaoNs)
                 .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, m.iso)
-                .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, Exposicao.QUADRO_NS)
+                .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, Exposicao.quadroNs(m.exposicaoNs))
                 .build()
         )
     }
 
     /** @return false se a mudança só vale religando a câmera */
     fun ajustar(novo: Ajuste): Boolean {
-        if (novo.poucaLuz != ajuste.poucaLuz) return false
+        if (novo.poucaLuz != ajuste.poucaLuz && exposicao?.desistiu != false) return false
         ajuste = novo
         aplicarBrilho()
         return true

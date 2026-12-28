@@ -132,7 +132,7 @@ private fun Imagem(ajuste: Ajuste, aoAjustar: (Ajuste) -> Unit) = Column {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Pouca luz")
-            Rotulo("Clareia mais, com vídeo menos fluido")
+            Rotulo("Clareia mais só quando falta luz; o vídeo fica menos fluido")
         }
         Switch(ajuste.poucaLuz, onCheckedChange = null)
     }

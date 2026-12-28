@@ -10,15 +10,15 @@ import org.junit.Test
 
 /** Imita a frontal do moto g17: automático com teto de 30 ms e ISO 914; sensor até ISO 3200; obedece com atraso. */
 class ExposicaoTest {
-    private class Cena(var luz: Double, val obedece: Boolean = true, val isoReal: Int = 19200) {
+    private class Cena(var luz: Double, val obedece: Boolean = true, val isoReal: Int = 19200, val tempoReal: Long = Long.MAX_VALUE) {
         val e = Exposicao(100, 3200, 19200)
         var mudancas = 0
         var luma = 0.0
         private val caminho = ArrayDeque<Leitura>()
 
         /** [luz]: quanto ms·ISO deixa a imagem no alvo do automático. */
-        fun rodar(medidas: Int, brilho: Float = 0f) = repeat(medidas) {
-            val pedida = e.manual?.takeIf { obedece }?.let { it.copy(iso = minOf(it.iso, isoReal)) }
+        fun rodar(medidas: Int, brilho: Float = 0f, poucaLuz: Boolean = false) = repeat(medidas) {
+            val pedida = e.manual?.takeIf { obedece }?.let { Leitura(minOf(it.exposicaoNs, tempoReal), minOf(it.iso, isoReal)) }
                 ?: (luz * 2.0.pow(brilho.toDouble())).coerceAtMost(30.0 * 914).let {
                     val tempo = minOf(30.0, it / 100)
                     Leitura((tempo * 1e6).toLong(), (it / tempo).toInt())
@@ -26,7 +26,7 @@ class ExposicaoTest {
             caminho.addLast(pedida)
             val usada = if (caminho.size > 2) caminho.removeFirst() else caminho.first()
             luma = (110 * (usada.total / luz).pow(1 / 2.2)).coerceAtMost(255.0)
-            if (e.medir(luma, usada, brilho)) mudancas++
+            if (e.medir(luma, usada, brilho, poucaLuz)) mudancas++
         }
     }
 
@@ -90,6 +90,40 @@ class ExposicaoTest {
         assertTrue(c.e.desistiu)
         assertNull(c.e.manual)
         assertEquals(2, c.mudancas.coerceAtMost(2))
+    }
+
+    @Test
+    fun pouca_luz_so_alonga_o_tempo_no_limite_do_iso() {
+        val claro = Cena(luz = 80_000.0)
+        claro.rodar(50, poucaLuz = true)
+        assertEquals(Exposicao.TEMPO_NS, claro.e.manual!!.exposicaoNs) // cabe em ISO 3200: segue a 30 fps
+
+        val escuro = Cena(luz = 170_000.0)
+        escuro.rodar(50)
+        val sem = escuro.luma
+        escuro.rodar(50, poucaLuz = true)
+        val m = escuro.e.manual!!
+        assertTrue("tempo ${m.exposicaoNs}", m.exposicaoNs in 40_000_000L..66_000_000L)
+        assertEquals(0L, m.exposicaoNs % 8_250_000L)
+        assertTrue(escuro.luma > sem * 1.12)
+        escuro.rodar(4) // desligar devolve os 30 fps
+        assertEquals(Exposicao.TEMPO_NS, escuro.e.manual!!.exposicaoNs)
+
+        val breu = Cena(luz = 5_000_000.0)
+        breu.rodar(80, poucaLuz = true)
+        assertEquals(Leitura(66_000_000, 3200), breu.e.manual)
+        breu.rodar(80, brilho = 1f, poucaLuz = true)
+        assertEquals(Leitura(66_000_000, 6400), breu.e.manual)
+    }
+
+    @Test
+    fun camera_que_nao_alonga_o_tempo_nao_fica_tentando() {
+        val c = Cena(luz = 170_000.0, tempoReal = 33_000_000)
+        c.rodar(100, poucaLuz = true)
+        assertEquals(33_000_000L, c.e.manual!!.exposicaoNs)
+        val antes = c.mudancas
+        c.rodar(80, poucaLuz = true)
+        assertEquals(antes, c.mudancas)
     }
 
     @Test
