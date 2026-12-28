@@ -171,7 +171,7 @@ public partial class Janela : Window
     {
         if (!_cameraLigada && !CameraVirtual.Instalada)
         {
-            AvisoCamera.Text = "A câmera não está instalada. Rode scripts\\instalar-camera.ps1 como administrador.";
+            AvisoCamera.Text = "A câmera não está instalada. Rode scripts\\instalar.ps1 como administrador.";
             return;
         }
         BotaoCamera.IsEnabled = false;

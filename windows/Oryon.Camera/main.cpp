@@ -35,7 +35,7 @@ int falha(const wchar_t* onde, HRESULT hr) {
     if (hr == E_ACCESSDENIED)
         std::wprintf(L"  Confira a permissão de câmera do Windows e se a DLL está em Arquivos de Programas.\n");
     if (hr == REGDB_E_CLASSNOTREG)
-        std::wprintf(L"  A DLL não está registrada: rode scripts\\instalar-camera.ps1 como administrador.\n");
+        std::wprintf(L"  A DLL não está registrada: rode scripts\\instalar.ps1 como administrador.\n");
     return 1;
 }
 

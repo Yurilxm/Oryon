@@ -6,7 +6,7 @@ Oryon: câmera do celular Android como webcam no Windows 11. Textos, comentário
 
 ```powershell
 .\scripts\compilar.ps1            # CMake + Ninja + testes (sem administrador)
-.\scripts\instalar-camera.ps1     # administrador: copia e registra a DLL
+.\scripts\instalar.ps1            # administrador: instala o que o compilar.ps1 deixou em windows\build\pacote
 & "C:\Program Files\Oryon\oryon-camera.exe" testar
 cd android; .\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
@@ -27,7 +27,7 @@ O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depend
 - O vídeo entra na DLL só por `comum/Ponte.h`. Quem cria a memória é a DLL, com acesso só para quem ligou a câmera. Mudou o formato: troque o número no nome e o teste em C# que o confere.
 - Retire a câmera com `Remove()`, sem `Shutdown()` antes.
 - `comum/Imagem.*` é C++ puro, testável sem câmera.
-- O PC sempre inicia a conexão: a rede deste PC é "Pública" e o firewall barra a entrada.
+- O PC sempre inicia a conexão: em rede "Pública" o firewall do Windows barra a entrada.
 - Mudou o protocolo: atualize `protocolo/README.md` e `vetores.txt`, que os testes dos dois lados leem.
 - O certificado do celular é autoassinado e aceito de propósito; quem garante a identidade é a prova do código, presa a ele. Não retire essa conferência.
 - A câmera do celular só liga com um PC autenticado.

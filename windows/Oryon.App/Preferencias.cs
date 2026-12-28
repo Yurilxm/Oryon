@@ -8,6 +8,8 @@ internal static class Preferencias
     public const string NaBandeja = "--bandeja";
     private const string Chave = @"Software\Oryon", Inicio = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    private static string Comando => $"\"{Environment.ProcessPath}\" {NaBandeja}";
+
     /// <summary>A câmera estava ligada: ao abrir, liga de novo.</summary>
     public static bool CameraLigada { get => Ler(nameof(CameraLigada)); set => Gravar(nameof(CameraLigada), value); }
 
@@ -18,12 +20,12 @@ internal static class Preferencias
         get
         {
             using var k = Registry.CurrentUser.OpenSubKey(Inicio);
-            return k?.GetValue("Oryon") is not null;
+            return k?.GetValue("Oryon") as string == Comando; // outra cópia do programa não conta
         }
         set
         {
             using var k = Registry.CurrentUser.CreateSubKey(Inicio);
-            if (value) k.SetValue("Oryon", $"\"{Environment.ProcessPath}\" {NaBandeja}");
+            if (value) k.SetValue("Oryon", Comando);
             else k.DeleteValue("Oryon", throwOnMissingValue: false);
         }
     }
