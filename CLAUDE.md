@@ -32,6 +32,7 @@ O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depend
 - O certificado do celular é autoassinado e aceito de propósito; quem garante a identidade é a prova do código, presa a ele. Não retire essa conferência.
 - A câmera do celular só liga com um PC autenticado.
 - Fila cheia descarta até o próximo quadro-chave: não aumente a fila para "resolver" perda, isso vira atraso.
+- `Exposicao.kt`: só corrige depois de a câmera obedecer à última ordem (leva cerca de 0,4 s); sem isso a imagem oscila.
 - `Nativo.cpp`: amostra de saída nova a cada quadro; reaproveitar dá E_FAIL.
 - Scripts `.ps1` em UTF-8 com BOM (PowerShell 5.1).
 - Celular: sempre `adb -s SERIAL`, e só consultas, salvo pedido.

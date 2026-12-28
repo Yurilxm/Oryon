@@ -15,7 +15,7 @@ Usa a câmera do celular Android como webcam no Windows 11, pela rede de casa. U
 2. No celular, abra o Oryon e toque em **Iniciar**
 3. No PC, abra `windows\Oryon.App\bin\Release\net10.0-windows\Oryon.exe`, digite o endereço e o código e conecte
 4. Clique em **Ligar câmera** e escolha "Oryon Camera" no app de chamada. Em pé, as laterais mostram o próprio vídeo desfocado; sem celular, a câmera mostra "Aguardando o celular"
-5. Vídeo escuro: ajuste o **Brilho** no celular; cada câmera guarda o seu. Se +2 não bastar, ligue **Pouca luz**
+5. Vídeo escuro: ajuste o **Brilho** no celular; cada câmera guarda o seu. No escuro, o app aumenta a sensibilidade sozinho, a 30 fps. Se ainda faltar luz, ligue **Pouca luz**, que deixa o vídeo menos fluido
 6. Travou ou caiu: `%LOCALAPPDATA%\Oryon\sessao.log` guarda a hora de cada queda e perda
 7. Para medir 10 minutos, desconecte o app e rode `windows\Oryon.Medir\bin\Release\net10.0-windows\oryon-medir.exe`
 

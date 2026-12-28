@@ -37,8 +37,9 @@ Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do 
 - App 0.3.0: brilho de -2 a +2 EV por câmera (frontal começa em +1), sem parar o vídeo, e "Pouca luz", que no moto g17 deve usar a faixa de 15 a 20 fps. Testado no emulador; falta ver o resultado no moto g17. Com "Pouca luz" ligado, o critério de 28 fps não se aplica.
 - Outro app que use a câmera no celular, como o WhatsApp dele, toma a câmera do Oryon, e a transmissão para. Retomar sozinho fica para a Etapa 4.
 - Chamada de 15 minutos no WhatsApp com outra pessoa (0.3.0, "Pouca luz"): aprovada no geral, com leve engasgo em movimento rápido. Cerca de 17 fps, atraso de 162 ms, p95 de 188 a 239 ms. Falta confirmar espelhamento e Parar/Iniciar durante a chamada.
-- O brilho sem "Pouca luz" não mudou nada no moto g17, nas duas câmeras. Hipótese a provar: a 30 fps o automático já está no teto de ganho dele, e pedir mais brilho não tem efeito. As duas câmeras aceitam controle manual do sensor.
+- Brilho sem "Pouca luz", medido no moto g17: a 30 fps o automático trava em 30 ms com ISO 914 na frontal e 3706 na traseira, e ignora qualquer brilho de -2 a +2. Com "Pouca luz", vai a 50 ms/ISO 2145 e 60 ms/ISO 8450.
+- App 0.4.0: quando o automático trava com a imagem escura, o app assume o sensor (33 ms, ISO até 3200 na frontal e 6400 na traseira; mais com brilho positivo) e devolve quando a luz volta. No emulador a câmera obedeceu e o fps ficou em cerca de 29. **Falta o moto g17:** se ele não obedecer, o app volta ao automático. Diagnóstico: `adb -s SERIAL logcat -d -s OryonExposicao`.
 - "Pouca luz" no moto g17: 50 ms por quadro, ISO 2175 a 2325, 20 fps no máximo. É a causa do fps baixo e de parte do atraso.
 - Queda longa: das 20:09 às 20:44 o celular saiu do alcance do Wi-Fi (sinal de -70 dBm antes de cair) e o vídeo voltou sozinho. A segunda queda e a hora dos 720 quadros perdidos não ficaram registradas; o `sessao.log` passa a guardar isso.
-- Em pé, as barras laterais incomodam um pouco.
+- Em pé, as laterais agora mostram o próprio vídeo desfocado, no lugar do preto. Falta ver em chamada.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.
