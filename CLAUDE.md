@@ -15,7 +15,7 @@ O `compilar.ps1` também compila e testa o C# (`windows/Oryon.slnx`), que depend
 
 ## Git
 
-- Branches em inglês, com tipo e assunto: `feat/camera-exposure-control`, `fix/frame-pacing`, `docs/...`, `refactor/...`, `chore/...`. Nada de `etapa-N`.
+- Branches com o tipo da convenção (`feat`, `fix`, `docs`, `refactor`, `chore`) e a descrição em português, sem acento: `feat/fundo-desfocado-em-pe`, `fix/metricas-da-sessao`. Nada de `etapa-N`.
 - Um assunto por commit, mensagem em português. Push só quando pedido.
 
 ## Regras
