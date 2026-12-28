@@ -28,7 +28,7 @@ Preencha com `ok`, `falha` ou `-` (não testado). "Remoto" é o que o **outro pa
 
 | App | Vídeo na chamada | Relato do outro lado | 15 min | Observação |
 |---|---|---|---|---|
-| WhatsApp | ok | - | - | 27/12/2026: traseira boa, frontal bem escura |
+| WhatsApp | ok | - | ok | 27/12/2026, 0.3.0: frontal boa só com "Pouca luz"; leve engasgo em movimento rápido; falta confirmar se não sai espelhado |
 | Discord | - | - | - | |
 | Meet no Chrome | - | - | - | |
 | Meet no Brave | - | - | - | |

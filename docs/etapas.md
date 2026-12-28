@@ -33,7 +33,12 @@ Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do 
 - O `testar` acusou FALHA em NV12 e YUY2 por erro do próprio critério: a tela de espera se repete em ciclo. Corrigido para comparar cada quadro com o anterior.
 - WhatsApp: vídeo do moto g17 na chamada. Câmera traseira boa; frontal bem escura.
 - Pendente: 15 minutos seguidos com a linha "Sessão" (fps, atraso, quedas), o relato do outro participante (barras em pé, sem espelhar) e os demais apps.
-- Frontal escura, lido no Android com ela ligada: exposição de 30 ms, no teto para 30 fps; ISO 914, de até 3200 sem ganho digital; compensação 0; medição já estabilizada. Há folga para clarear sem perder fps. O sensor aceita compensação de -2 a +2 EV, em passos de 0,5.
+- Frontal escura, lido no Android com ela ligada: exposição de 30 ms, no teto para 30 fps; ISO 914, de até 3200 sem ganho digital; compensação 0; medição já estabilizada. O teste do brilho pôs em dúvida a leitura de que havia folga (abaixo). O sensor aceita compensação de -2 a +2 EV, em passos de 0,5.
 - App 0.3.0: brilho de -2 a +2 EV por câmera (frontal começa em +1), sem parar o vídeo, e "Pouca luz", que no moto g17 deve usar a faixa de 15 a 20 fps. Testado no emulador; falta ver o resultado no moto g17. Com "Pouca luz" ligado, o critério de 28 fps não se aplica.
 - Outro app que use a câmera no celular, como o WhatsApp dele, toma a câmera do Oryon, e a transmissão para. Retomar sozinho fica para a Etapa 4.
+- Chamada de 15 minutos no WhatsApp com outra pessoa (0.3.0, "Pouca luz"): aprovada no geral, com leve engasgo em movimento rápido. Cerca de 17 fps, atraso de 162 ms, p95 de 188 a 239 ms. Falta confirmar espelhamento e Parar/Iniciar durante a chamada.
+- O brilho sem "Pouca luz" não mudou nada no moto g17, nas duas câmeras. Hipótese a provar: a 30 fps o automático já está no teto de ganho dele, e pedir mais brilho não tem efeito. As duas câmeras aceitam controle manual do sensor.
+- "Pouca luz" no moto g17: 50 ms por quadro, ISO 2175 a 2325, 20 fps no máximo. É a causa do fps baixo e de parte do atraso.
+- Queda longa: das 20:09 às 20:44 o celular saiu do alcance do Wi-Fi (sinal de -70 dBm antes de cair) e o vídeo voltou sozinho. A segunda queda e a hora dos 720 quadros perdidos não ficaram registradas; o `sessao.log` passa a guardar isso.
+- Em pé, as barras laterais incomodam um pouco.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.
