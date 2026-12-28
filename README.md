@@ -2,7 +2,9 @@
 
 Usa a câmera do celular Android como webcam no Windows 11, pela rede de casa. Só vídeo, sem nuvem, sem conta e sem driver.
 
-Funciona no WhatsApp Desktop a 720p e 30 fps, com atraso de cerca de 125 ms. Teams, Discord, Meet e Zoom ainda não foram testados: veja [compatibilidade](docs/compatibilidade.md) e [etapas](docs/etapas.md).
+Nasceu porque as soluções de terceiros tinham anúncios ou limitações.
+
+Testado e funcionando no WhatsApp, Meet, Zoom e Teams. No WhatsApp, medido a 720p e 30 fps, com atraso de cerca de 125 ms. O Discord ainda não foi testado, e falta o teste de 2 horas seguidas com bateria e temperatura do celular fora do cabo: veja [compatibilidade](docs/compatibilidade.md) e [etapas](docs/etapas.md).
 
 ## O que faz
 
@@ -11,7 +13,7 @@ Funciona no WhatsApp Desktop a 720p e 30 fps, com atraso de cerca de 125 ms. Tea
 - Volta sozinho se o Wi-Fi cair ou se outro app usar a câmera do celular
 - Câmera frontal ou traseira, em pé (laterais desfocadas) ou deitado
 - Brilho por câmera e modo **Pouca luz**
-- Transmite com a tela do celular apagada, sempre com notificação
+- Transmite com a tela do celular apagada. O Android exige uma [notificação](docs/etapas.md#notificação-fixa-no-celular) enquanto isso
 - No PC, fica perto do relógio com a janela fechada
 - Vídeo cifrado (TLS 1.3); a câmera só liga para o PC pareado
 
@@ -115,17 +117,18 @@ Escolhas que explicam o resto:
 
 ## De onde veio
 
-O Oryon reúne, em módulos separados, o que funcionou melhor em quatro projetos mobile anteriores do autor:
+O Oryon foi escrito para este repositório, com uma exceção: a base do app Android partiu do [Veto](https://github.com/Yurilxm/Veto), outro app do mesmo autor. De lá vieram:
 
-| Projeto anterior | O que veio dele | Onde está no Oryon |
-|---|---|---|
-| App nativo de segurança (Kotlin, Compose) | Base de compilação, serviço em primeiro plano, permissões, tema, e nunca mostrar "ativo" sem estar | `servico`, `ui`, Gradle |
-| Assistente pessoal com app Android | Parear uma vez só e reencontrar o PC sozinho | `rede` |
-| App de contas da casa (React Native) | Ler um convite por QR, com aviso claro quando o QR é de outra coisa | `ui/LeitorDeQr.kt` |
-| App de treino (React Native) | Regras puras, separadas da tela, com o tempo recebido de fora para testar sem aparelho | `camera/Exposicao.kt`, `Oryon.Core/Medidor.cs` |
+- a configuração de compilação: Gradle, wrapper e versões das bibliotecas comuns
+- as regras que deixam os dados do app fora do backup (`data_extraction_rules.xml`) e parte do manifesto
+- algumas cores do tema escuro
 
-Do primeiro veio também código de configuração; dos outros, as ideias, reescritas em Kotlin e C#. A captura, o protocolo, a decodificação e a câmera virtual foram feitos para o Oryon.
+A captura, o protocolo, o pareamento, a decodificação e a câmera virtual foram feitos para o Oryon. A comparação está em [etapas](docs/etapas.md#origem-do-código).
 
 ## Desenvolvimento
 
 `compilar.ps1` já roda os testes do Windows. Os do Android: `cd android; .\gradlew.bat :app:testDebugUnitTest :app:lintDebug`. Convenções em [CLAUDE.md](CLAUDE.md).
+
+## Licença
+
+[MIT](LICENSE), © 2026 Yurilxm.
