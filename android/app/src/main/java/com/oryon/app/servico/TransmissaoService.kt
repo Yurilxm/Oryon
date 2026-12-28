@@ -214,6 +214,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         servidor = null
         sessao = null
         desligarCamera()
+        captura.encerrar()
         avisos.shutdown()
         if (app.estado.value !is Estado.Falha) app.estado.value = Estado.Parado
         super.onDestroy()
