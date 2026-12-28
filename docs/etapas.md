@@ -52,9 +52,11 @@ Histórico da etapa:
 - Em pé, as laterais agora mostram o próprio vídeo desfocado, no lugar do preto.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.
 
-**Etapa 4: em teste (27/12/2026).**
+**Etapa 4: aceita (27/12/2026).**
 
 - mDNS trocado por pergunta direta a cada endereço da rede: neste PC, nenhum aparelho respondeu ao mDNS. No g17, achado em cerca de 1 s com o endereço guardado errado.
 - Outro app tomou a câmera do g17 e saiu: o vídeo voltou em 2 s, na mesma conexão. Isto resolve a pendência da Etapa 3.
 - Parar e Iniciar no g17: conectado de novo em cerca de 1 s. Código errado fica sem resposta.
-- Falta: parear pelo QR com o celular na mão, cronometrado; volta depois de o Wi-Fi cair; bandeja no uso real.
+- Pareamento por QR com o g17: conectado 25 s depois da primeira tentativa do PC ao abrir.
+- Wi-Fi desligado e ligado: 34 s fora do ar, porque o celular entrou antes em outra rede da casa. De volta à rede certa, cerca de 5 s ou menos, pela contagem do usuário; o registro não separa os dois trechos.
+- Fechar no X mantém a câmera; Sair encerra.

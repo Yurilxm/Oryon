@@ -2,7 +2,7 @@
 
 Usa a câmera do celular Android como webcam no Windows 11, pela rede de casa. Uso pessoal, só vídeo, sem nuvem.
 
-**Estado:** funciona no WhatsApp a 30 fps, com atraso de cerca de 125 ms (Etapas 1 a 3). Em andamento: uso diário (Etapa 4). Outros apps ainda não foram testados.
+**Estado:** funciona no WhatsApp a 30 fps, com atraso de cerca de 125 ms e pareamento por QR (Etapas 1 a 4). Próxima: robustez (Etapa 5). Outros apps ainda não foram testados.
 
 1. Instale as ferramentas: [docs/ferramentas.md](docs/ferramentas.md)
 2. `.\scripts\compilar.ps1` compila e testa, sem administrador
