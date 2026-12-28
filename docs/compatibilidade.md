@@ -2,16 +2,16 @@
 
 Preencha com `ok`, `falha` ou `-` (não testado). "Remoto" é o que o **outro participante** vê; a prévia sozinha não vale.
 
-## Etapa 0: DroidCam 7.2.1
+## Etapa 0: DroidCam (opcional, não feita)
 
-| App | Versão | Aparece | Prévia | Remoto em movimento | Não espelhado no remoto | Observação |
-|---|---|---|---|---|---|---|
-| WhatsApp | 2.2649.103.0 | - | - | - | - | |
-| Discord | 1.0.9275 | - | - | - | - | |
-| Meet no Chrome | 159.0.8154.113 | - | - | - | - | |
-| Meet no Brave | 159.1.101.68 | - | - | - | - | |
-| Teams | não encontrado | - | - | - | - | |
-| Zoom | não encontrado | - | - | - | - | |
+| App | Aparece | Prévia | Remoto em movimento | Não espelhado no remoto | Observação |
+|---|---|---|---|---|---|
+| WhatsApp | - | - | - | - | |
+| Discord | - | - | - | - | |
+| Meet no Chrome | - | - | - | - | |
+| Meet no Brave | - | - | - | - | |
+| Teams | - | - | - | - | |
+| Zoom | - | - | - | - | |
 
 ## Etapa 1: Oryon Camera
 
