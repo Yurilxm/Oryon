@@ -47,6 +47,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private var servidor: Servidor? = null
     private var ligando: Job? = null
     private var formato: Formato? = null
+    private var cameraLigada = false
 
     @Volatile
     private var sessao: Sessao? = null
@@ -58,6 +59,11 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "oryon:transmissao").apply { setReferenceCounted(false) }
         wifi = applicationContext.getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "oryon:transmissao").apply { setReferenceCounted(false) }
+        lifecycleScope.launch {
+            app.ajustes.estado.collect {
+                if (cameraLigada && !captura.ajustar(it.da(app.frontal.value))) ligarCamera()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -134,11 +140,13 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private fun ligarCamera() {
         ligando?.cancel()
         formato = null
-        ligando = lifecycleScope.launch { captura.ligar(app.frontal.value) }
+        cameraLigada = true
+        ligando = lifecycleScope.launch { captura.ligar(app.frontal.value, app.ajustes.estado.value.da(app.frontal.value)) }
     }
 
     private fun desligarCamera() {
         ligando?.cancel()
+        cameraLigada = false
         captura.desligar()
         soltar()
     }
@@ -206,6 +214,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         servidor = null
         sessao = null
         desligarCamera()
+        captura.encerrar()
         avisos.shutdown()
         if (app.estado.value !is Estado.Falha) app.estado.value = Estado.Parado
         super.onDestroy()

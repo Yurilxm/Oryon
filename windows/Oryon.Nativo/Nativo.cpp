@@ -1,4 +1,5 @@
-// H.264 → NV12 pelo decodificador do próprio Windows. Interface em C para o P/Invoke.
+// H.264 → NV12 pelo decodificador do próprio Windows, e a entrega à câmera virtual.
+// Interface em C para o P/Invoke.
 // Cada decodificador pertence a uma chamada por vez; quem chama garante isso.
 #include <windows.h>
 #include <initguid.h>
@@ -14,7 +15,9 @@
 #include <new>
 #include <vector>
 
+#include "CameraVirtual.h"
 #include "Imagem.h"
+#include "Ponte.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -200,3 +203,55 @@ ORYON HRESULT OryonBgra(Decodificador* d, uint8_t* destino, int32_t tamanho, int
     nv12ParaBgra({d->quadro.data(), l, d->quadro.data() + size_t(l) * a, l, l, a}, destino, (rotacao % 180 ? a : l) * 4, rotacao);
     return S_OK;
 }
+
+// Entrega à câmera virtual
+
+ORYON ponte::Escritor* OryonPonteCriar(int32_t local) { return new (std::nothrow) ponte::Escritor(local != 0); }
+
+ORYON void OryonPonteDestruir(ponte::Escritor* p) { delete p; }
+
+/// Última imagem recebida, girada e ajustada a 1280x720. S_FALSE: nenhum app usou a câmera ainda.
+ORYON HRESULT OryonPontePublicar(ponte::Escritor* p, Decodificador* d, int32_t rotacao) {
+    if (!p || !d || d->quadro.empty() || rotacao % 90 || rotacao < 0 || rotacao > 270) return E_INVALIDARG;
+    const int l = d->largura, a = d->altura;
+    if (d->quadro.size() < size_t(l) * a * 3 / 2) return E_INVALIDARG;
+    const QuadroNv12 origem{d->quadro.data(), l, d->quadro.data() + size_t(l) * a, l, l, a};
+    return p->Publicar([&](const QuadroNv12& q) { compor(origem, rotacao, q); }) ? S_OK : S_FALSE;
+}
+
+ORYON int32_t OryonPonteEmUso(ponte::Escritor* p) { return p && p->EmUso(); }
+
+struct CameraLigada {
+    CO_MTA_USAGE_COOKIE com = nullptr;
+    bool mf = false;
+    ComPtr<IMFVirtualCamera> camera;
+
+    ~CameraLigada() {
+        if (camera) camera->Remove(); // só Remove: Shutdown antes dele encerraria a fonte duas vezes
+        camera.Reset();
+        if (mf) MFShutdown();
+        if (com) CoDecrementMTAUsage(com);
+    }
+
+    HRESULT Ligar() {
+        TENTE(CoIncrementMTAUsage(&com));
+        TENTE(MFStartup(MF_VERSION));
+        mf = true;
+        TENTE(criarCamera(false, &camera));
+        return camera->Start(nullptr);
+    }
+};
+
+/// A câmera existe até OryonCameraDesligar ou o fim do processo.
+ORYON HRESULT OryonCameraLigar(CameraLigada** saida) {
+    if (!saida) return E_POINTER;
+    *saida = nullptr;
+    auto* c = new (std::nothrow) CameraLigada;
+    if (!c) return E_OUTOFMEMORY;
+    const HRESULT hr = c->Ligar();
+    if (FAILED(hr)) delete c;
+    else *saida = c;
+    return hr;
+}
+
+ORYON void OryonCameraDesligar(CameraLigada* c) { delete c; }

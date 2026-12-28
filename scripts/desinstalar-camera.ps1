@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $destino = Join-Path $env:ProgramFiles 'Oryon'
 $dll = Join-Path $destino 'OryonCameraVirtual.dll'
-if (Get-Process oryon-camera -ErrorAction SilentlyContinue) { throw 'Feche o oryon-camera (Ctrl+C) antes.' }
+if (Get-Process oryon-camera, Oryon -ErrorAction SilentlyContinue) { throw 'Feche o Oryon e o oryon-camera (Ctrl+C) antes.' }
 if (Test-Path $dll) {
     $p = Start-Process regsvr32.exe -ArgumentList '/u', '/s', "`"$dll`"" -Wait -PassThru
     if ($p.ExitCode) { throw "Falha ao retirar o registro (código $($p.ExitCode))." }

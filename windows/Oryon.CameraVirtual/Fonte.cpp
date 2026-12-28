@@ -13,7 +13,14 @@ HRESULT Fonte::RuntimeClassInitialize(IMFAttributes* doAtivador) {
     TENTE(atributos_->SetUnknown(MF_DEVICEMFT_SENSORPROFILE_COLLECTION, perfis.Get()));
 
     TENTE(MFCreateEventQueue(&fila_));
-    TENTE(Microsoft::WRL::MakeAndInitialize<Fluxo>(&fluxo_, this));
+    std::wstring usuario;
+    wchar_t* sid = nullptr;
+    UINT32 n = 0;
+    if (SUCCEEDED(atributos_->GetAllocatedString(ORYON_USUARIO, &sid, &n))) {
+        usuario.assign(sid, n);
+        CoTaskMemFree(sid);
+    }
+    TENTE(Microsoft::WRL::MakeAndInitialize<Fluxo>(&fluxo_, this, usuario));
     ComPtr<IMFStreamDescriptor> sd;
     TENTE(fluxo_->Descritor(&sd));
     IMFStreamDescriptor* descritores[] = {sd.Get()};

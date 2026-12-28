@@ -42,15 +42,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val estado by app.estado.collectAsStateWithLifecycle()
             val frontal by app.frontal.collectAsStateWithLifecycle()
+            val ajustes by app.ajustes.estado.collectAsStateWithLifecycle()
             TelaPrincipal(
                 estado = estado,
                 frontal = frontal,
+                ajuste = ajustes.da(frontal),
                 endereco = endereco,
                 codigo = codigo,
                 cameraNegada = cameraNegada,
                 aoIniciar = ::pedirEIniciar,
                 aoParar = { comandar(TransmissaoService.PARAR) },
                 aoTrocar = { if (estado.ativo) comandar(TransmissaoService.TROCAR) else app.frontal.value = !frontal },
+                aoAjustar = { app.ajustes.mudar(frontal, it) },
                 aoNovoCodigo = { codigo = app.identidade.novoCodigo() },
                 aoAbrirAjustes = {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

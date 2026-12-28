@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.MemoryMappedFiles;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -156,6 +157,52 @@ public class IntegracaoTestes
         var r = c.Medidor.Ler();
         Assert.Equal(0, r.Perdidos);
         Assert.InRange(r.MedianaMs, 20, 60); // 20 ms simulados mais o caminho
+    }
+
+    /// <summary>Faz o papel da câmera: confere o formato da memória descrito em Ponte.h.</summary>
+    [Fact]
+    public async Task Video_em_pe_chega_a_camera_com_fundo_desfocado()
+    {
+        const int quadro = 1280 * 720 * 3 / 2;
+        using var celular = new CelularFalso(); // rotação 90
+        using var camera = new CameraVirtual(local: true);
+        var publicados = 0;
+        MemoryMappedFile? memoria = null;
+        try
+        {
+            await Rodar(celular, c =>
+            {
+                // A câmera só aparece no meio do vídeo, como quando o app de chamada a abre depois
+                if (memoria is null && c.Medidor.Ler().Quadros >= 10)
+                {
+                    Assert.Equal(0, publicados);
+                    memoria = MemoryMappedFile.CreateNew(@"Local\OryonQuadros1", 4096 + 3 * quadro);
+                    using var v = memoria.CreateViewAccessor();
+                    v.Write(0, 0x4E59524F);
+                }
+                return publicados >= 30;
+            }, aoReceber: (d, f) => { if (camera.Publicar(d, f.Rotacao)) publicados++; });
+
+            using var vista = memoria!.CreateViewAccessor();
+            var n = vista.ReadInt64(8);
+            Assert.Equal(publicados, n);
+            Assert.Equal(n * 2, vista.ReadInt64(24 + n % 3 * 16));
+            var linha = new byte[1280];
+            vista.ReadArray(4096 + n % 3 * quadro + 360 * 1280, linha, 0, 1280);
+            // Desfocado: vizinhos quase iguais, sem o fundo todo ser uma cor só
+            foreach (var lado in new[] { linha[..438], linha[842..] })
+            {
+                Assert.All(lado.Zip(lado.Skip(1)), p => Assert.InRange(Math.Abs(p.First - p.Second), 0, 3));
+            }
+            var tudo = new byte[1280 * 720];
+            vista.ReadArray(4096 + n % 3 * quadro, tudo, 0, tudo.Length);
+            Assert.True(tudo.Where((_, i) => i % 1280 < 438).Distinct().Count() > 5, "fundo liso");
+            Assert.True(linha[438..842].Distinct().Count() > 5, "imagem vazia");
+            Assert.False(camera.EmUso);
+            vista.Write(16, Relogio.AgoraUs * 10);
+            Assert.True(camera.EmUso);
+        }
+        finally { memoria?.Dispose(); }
     }
 
     [Fact]
