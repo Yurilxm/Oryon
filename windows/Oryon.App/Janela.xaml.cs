@@ -15,7 +15,7 @@ public partial class Janela : Window
     private CancellationTokenSource? _parar;
     private readonly CameraVirtual _camera = new();
     private bool _cameraLigada;
-    private int _quedas;
+    private int _quedas, _segundos;
     private Cliente? _cliente;
     private WriteableBitmap? _bitmap;
 
@@ -57,7 +57,7 @@ public partial class Janela : Window
 
         using var parar = _parar = new CancellationTokenSource();
         var cliente = _cliente = new Cliente(new TransporteTls(endereco), segredo);
-        _quedas = 0;
+        _quedas = _segundos = 0;
         var conectado = false;
         var configuracao = new Configuracao(endereco, CodigoTexto.Text);
         cliente.Imagem += AoReceberImagem;
@@ -67,6 +67,7 @@ public partial class Janela : Window
             Aviso.Text = Explicar(s);
             if (conectado && s == Situacao.SemResposta) _quedas++;
             conectado = s == Situacao.Conectado;
+            Registro.Escrever(s.ToString());
             if (s != Situacao.Conectado) return;
             try { configuracao.Gravar(); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { Aviso.Text += " Não deu para guardar o código."; }
@@ -81,6 +82,7 @@ public partial class Janela : Window
         _parar = null;
         _cliente = null;
         Previa.Source = _bitmap = null;
+        Registro.Escrever("Fim. " + Sessao(cliente));
         Medidas.Text = Sessao(cliente); // fica na tela para anotar
         Aviso.Text = texto;
         Botao.Content = "Conectar";
@@ -143,6 +145,10 @@ public partial class Janela : Window
     {
         if (_cliente is null) return;
         var r = _cliente.Medidor.Ler(zerar: true);
+        // Só o que ajuda a achar a hora de um problema, mais um resumo por minuto
+        if (r.Perdidos > 0 || r.MaiorPausaMs > 500)
+            Registro.Escrever($"perdidos {r.Perdidos}, pausa {r.MaiorPausaMs:F0} ms, p95 {r.P95Ms:F0} ms, rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms");
+        if (++_segundos % 60 == 0) Registro.Escrever(Sessao(_cliente));
         Medidas.Text = (r.Quadros == 0
             ? "Sem vídeo"
             : $"{r.Fps:F0} fps   atraso {(_cliente.AtrasoIncompleto ? "acima de " : "")}{r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms") + "\n" + Sessao(_cliente);
@@ -152,7 +158,8 @@ public partial class Janela : Window
     {
         var r = c.Sessao.Ler();
         return r.Quadros == 0 ? "" :
-            $"Sessão {TimeSpan.FromSeconds(r.Segundos):hh\\:mm\\:ss}   média {r.Fps:F1} fps   atraso {r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   maior pausa {r.MaiorPausaMs:F0} ms   quedas {_quedas}";
+            $"Sessão {TimeSpan.FromSeconds(r.Segundos):hh\\:mm\\:ss}   média {r.Fps:F1} fps   atraso {r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   maior pausa {r.MaiorPausaMs:F0} ms   quedas {_quedas}"
+            + (r.ForaDoArSegundos >= 1 ? $" ({TimeSpan.FromSeconds(r.ForaDoArSegundos):hh\\:mm\\:ss} fora do ar)" : "");
     }
 
     private static string Explicar(Situacao s) => s switch

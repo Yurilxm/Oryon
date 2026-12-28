@@ -66,3 +66,25 @@ public class UnidadeTestes
         Assert.Equal(0, m.Ler().Fps);
     }
 }
+
+public class MedidorComQuedaTestes
+{
+    [Fact]
+    public void Tempo_sem_conexao_nao_baixa_o_fps()
+    {
+        var m = new Medidor();
+        long t = 0;
+        void Segundos(int n) { for (uint i = 0; i < n * 20; i++) m.Quadro(i, 100_000, t += 50_000); }
+        m.NovaConexao();
+        Segundos(60);
+        t += 35 * 60_000_000L;
+        m.NovaConexao();
+        Segundos(60);
+        var r = m.Ler();
+        Assert.InRange(r.Fps, 19.9, 20.1);
+        Assert.InRange(r.Segundos, 119, 121);
+        Assert.InRange(r.ForaDoArSegundos, 2100, 2101);
+        Assert.Equal(50, r.MaiorPausaMs, 1.0);
+        Assert.Equal(0, r.Perdidos);
+    }
+}
