@@ -11,8 +11,8 @@ android {
         applicationId = "com.oryon.app"
         minSdk = 29 // TLS 1.3 do sistema
         targetSdk = 36 // 37 exige a permissão ACCESS_LOCAL_NETWORK
-        versionCode = 4
-        versionName = "0.4.1"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     compileOptions {
@@ -38,6 +38,8 @@ dependencies {
     implementation("androidx.camera:camera-core:$camerax")
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.zxing:core:3.6.0") // lê o QR sem internet nem Google Play
     implementation("androidx.lifecycle:lifecycle-service:$lifecycle")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycle")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))

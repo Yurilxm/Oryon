@@ -9,12 +9,18 @@ import javax.crypto.spec.SecretKeySpec
 object Codigo {
     private const val LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
     const val TAMANHO = 16
+    private const val QR = "oryon:1:"
 
     fun gerar(sorteio: SecureRandom = SecureRandom()): String =
         String(CharArray(TAMANHO) { LETRAS[sorteio.nextInt(LETRAS.length)] })
 
     /** "ABCD EFGH IJKL MNOP", mais fácil de copiar. */
     fun legivel(codigo: String): String = codigo.chunked(4).joinToString(" ")
+
+    /** @return o código dentro do QR do PC, ou null se o QR é de outra coisa */
+    fun doQr(texto: String): String? = texto.removePrefix(QR).takeIf { c ->
+        texto.startsWith(QR) && c.length == TAMANHO && c.all { it in LETRAS }
+    }
 
     fun segredo(codigo: String): ByteArray {
         require(codigo.length == TAMANHO) { "Código com tamanho errado" }

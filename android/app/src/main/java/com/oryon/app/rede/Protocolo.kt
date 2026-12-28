@@ -21,6 +21,7 @@ object Protocolo {
     const val QUADRO = 4
     const val PONG = 5
     const val FIM = 6
+    const val PAUSA = 7
     const val PROVA_PC = 64
     const val PING = 65
     const val PEDIR_CHAVE = 66

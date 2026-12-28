@@ -14,9 +14,19 @@ public partial class Janela : Window
     private readonly Lock _trava = new();
     private CancellationTokenSource? _parar;
     private readonly CameraVirtual _camera = new();
-    private bool _cameraLigada;
+    private bool _cameraLigada, _saindo;
+    private volatile bool _escondida = true;
+
+    public event Action? FoiParaBandeja;
+
+    /// <summary>Uma linha para quem não está com a janela aberta.</summary>
+    public event Action<string>? Resumo;
+
+    public bool CameraLigada => _cameraLigada;
+    public bool PodeAlternarCamera => BotaoCamera.IsEnabled;
+
     private int _quedas, _segundos;
-    private Cliente? _cliente;
+    private volatile Cliente? _cliente;
     private WriteableBitmap? _bitmap;
 
     // Só a imagem mais nova interessa: se a tela atrasar, as do meio somem
@@ -27,72 +37,137 @@ public partial class Janela : Window
     public Janela()
     {
         InitializeComponent();
-        if (Configuracao.Ler() is { } c) (Endereco.Text, CodigoTexto.Text) = (c.Endereco, c.Codigo);
         _relogio.Tick += (_, _) =>
         {
             MostrarMedidas();
             if (_cameraLigada) MostrarCamera();
+            Resumo?.Invoke($"Oryon: {Aviso.Text}\n{AvisoCamera.Text}");
         };
         _relogio.Start();
+        IsVisibleChanged += (_, _) => _escondida = !IsVisible;
+        if (Preferencias.CameraLigada && CameraVirtual.Instalada) AlternarCamera();
+        if (Configuracao.Ler() is { } c) Conectar(c.Codigo, c.Endereco);
+        else Parear();
     }
 
-    private async void AoClicar(object sender, RoutedEventArgs e)
+    private void AoClicar(object sender, RoutedEventArgs e)
     {
-        if (_parar is not null)
-        {
-            _parar.Cancel();
-            return;
-        }
-        var endereco = Endereco.Text.Trim();
-        if (Uri.CheckHostName(endereco) == UriHostNameType.Unknown)
-        {
-            Aviso.Text = "Digite o endereço que aparece no celular, como 192.168.0.10.";
-            return;
-        }
-        if (Codigo.Segredo(CodigoTexto.Text) is not { } segredo)
-        {
-            Aviso.Text = "O código tem 16 letras e números. Confira no celular.";
-            return;
-        }
+        if (_parar is not null) _parar.Cancel();
+        else if (Configuracao.Ler() is { } c) Conectar(c.Codigo, c.Endereco);
+        else Parear();
+    }
 
+    private void AoClicarParear(object sender, RoutedEventArgs e)
+    {
+        if (Pareamento.Visibility == Visibility.Visible) SairDoPareamento();
+        else Parear();
+    }
+
+    /// <summary>Mostra um código novo em QR e espera o celular que o ler.</summary>
+    private void Parear()
+    {
+        var codigo = Codigo.Gerar();
+        using var dados = QRCoder.QRCodeGenerator.GenerateQrCode(Codigo.Qr(codigo), QRCoder.QRCodeGenerator.ECCLevel.M);
+        var pontos = dados.ModuleMatrix;
+        var bytes = new byte[pontos.Count * pontos.Count];
+        for (var y = 0; y < pontos.Count; y++)
+            for (var x = 0; x < pontos.Count; x++) bytes[y * pontos.Count + x] = pontos[y][x] ? (byte)0 : (byte)255;
+        Qr.Source = BitmapSource.Create(pontos.Count, pontos.Count, 96, 96, PixelFormats.Gray8, null, bytes, pontos.Count);
+        if (Configuracao.Ler() is { } c) Endereco.Text = c.Endereco;
+        Pareamento.Visibility = Visibility.Visible;
+        BotaoParear.Content = "_Cancelar";
+        Conectar(codigo, null, pareando: true);
+    }
+
+    private void SairDoPareamento()
+    {
+        FecharPareamento();
+        if (Configuracao.Ler() is { } c) Conectar(c.Codigo, c.Endereco); // volta ao celular de antes
+        else _parar?.Cancel();
+    }
+
+    private void FecharPareamento()
+    {
+        Pareamento.Visibility = Visibility.Collapsed;
+        Qr.Source = null;
+        BotaoParear.Content = "_Parear celular";
+    }
+
+    private void AoClicarManual(object sender, RoutedEventArgs e)
+    {
+        var endereco = Endereco.Text.Trim();
+        if (Uri.CheckHostName(endereco) != UriHostNameType.IPv4) Aviso.Text = "Digite o endereço que aparece no celular, como 192.168.0.10.";
+        else if (Codigo.Segredo(CodigoTexto.Text) is null) Aviso.Text = "O código tem 16 letras e números. Confira no celular.";
+        else
+        {
+            FecharPareamento();
+            Conectar(CodigoTexto.Text, endereco);
+        }
+    }
+
+    /// <summary>Troca a conexão atual por esta.</summary>
+    private async void Conectar(string codigo, string? endereco, bool pareando = false)
+    {
+        if (Codigo.Segredo(codigo) is not { } segredo) return;
+        _parar?.Cancel();
         using var parar = _parar = new CancellationTokenSource();
-        var cliente = _cliente = new Cliente(new TransporteTls(endereco), segredo);
+        var transporte = new TransporteLocal(segredo, endereco);
+        var cliente = _cliente = new Cliente(transporte, segredo);
         _quedas = _segundos = 0;
         var conectado = false;
         Situacao? ultima = null;
-        var configuracao = new Configuracao(endereco, CodigoTexto.Text);
-        cliente.Imagem += AoReceberImagem;
+        cliente.Imagem += (d, f) => AoReceberImagem(cliente, d, f);
         cliente.MudouSituacao += s => Dispatcher.BeginInvoke(() =>
         {
             if (_cliente != cliente) return;
+            if (pareando && s is Situacao.Conectando or Situacao.SemResposta) return; // ainda ninguém leu o QR
             Aviso.Text = Explicar(s);
             if (conectado && s == Situacao.SemResposta) _quedas++;
             conectado = s == Situacao.Conectado;
-            // Só a primeira tentativa: insistir a cada 3 s encheria o registro
+            // Só a primeira tentativa: insistir a cada segundo encheria o registro
             if (s != Situacao.Conectando && s != ultima) Registro.Escrever(s.ToString());
             if (s != Situacao.Conectando) ultima = s;
             if (s != Situacao.Conectado) return;
-            try { configuracao.Gravar(); }
-            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { Aviso.Text += " Não deu para guardar o código."; }
+            if (pareando) FecharPareamento();
+            pareando = false;
+            try { new Configuracao(transporte.Endereco!, codigo).Gravar(); }
+            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { Aviso.Text += " Não deu para guardar o pareamento."; }
         });
-        Botao.Content = "Desconectar";
-        Endereco.IsEnabled = CodigoTexto.IsEnabled = false;
+        Botao.Content = "Des_conectar";
+        Botao.IsEnabled = !pareando;
+        Aviso.Text = pareando ? "Esperando o celular ler o QR…" : "Conectando ao celular…";
         var texto = "Desconectado";
         try { texto = Explicar(await Task.Run(() => cliente.ExecutarAsync(parar.Token))); }
         catch (OperationCanceledException) { }
         catch (Exception erro) { texto = $"Erro inesperado: {erro.Message}"; }
 
+        if (Sessao(cliente) is { Length: > 0 } resumo) Registro.Escrever("Fim. " + resumo);
+        if (_cliente != cliente) return; // outra conexão tomou o lugar
         _parar = null;
         _cliente = null;
         Previa.Source = _bitmap = null;
-        Registro.Escrever("Fim. " + Sessao(cliente));
         Medidas.Text = Sessao(cliente); // fica na tela para anotar
         Aviso.Text = texto;
-        Botao.Content = "Conectar";
-        Endereco.IsEnabled = CodigoTexto.IsEnabled = true;
+        Botao.Content = "_Conectar";
+        Botao.IsEnabled = true;
     }
 
-    private async void AoClicarCamera(object sender, RoutedEventArgs e)
+    private void AoClicarCamera(object sender, RoutedEventArgs e) => AlternarCamera();
+
+    public void Mostrar()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    public void Sair()
+    {
+        _saindo = true;
+        Close();
+    }
+
+    public async void AlternarCamera()
     {
         if (!_cameraLigada && !CameraVirtual.Instalada)
         {
@@ -104,7 +179,7 @@ public partial class Janela : Window
         try
         {
             await Task.Run(_cameraLigada ? _camera.Desligar : _camera.Ligar);
-            _cameraLigada = !_cameraLigada;
+            Preferencias.CameraLigada = _cameraLigada = !_cameraLigada;
             MostrarCamera();
         }
         catch (Exception erro) { AvisoCamera.Text = $"O Windows não ligou a câmera (0x{erro.HResult:X8})."; }
@@ -116,9 +191,11 @@ public partial class Janela : Window
         : _camera.EmUso ? "Câmera ligada, em uso por um app"
         : "Câmera ligada. No app, escolha \"Oryon Camera\".";
 
-    private void AoReceberImagem(Decodificador d, Formato f)
+    private void AoReceberImagem(Cliente cliente, Decodificador d, Formato f)
     {
+        if (_cliente != cliente) return;
         _camera.Publicar(d, f.Rotacao); // antes da prévia: é este vídeo que tem pressa
+        if (_escondida) return; // ninguém está olhando a prévia
         lock (_trava)
         {
             var n = d.Largura * d.Altura * 4;
@@ -169,17 +246,25 @@ public partial class Janela : Window
     {
         Situacao.Conectando => "Conectando ao celular…",
         Situacao.Conectado => "Conectado",
-        Situacao.SemResposta => "O celular não respondeu. Tentando de novo… Confira se o Oryon está iniciado e na mesma rede.",
-        Situacao.CodigoErrado => "Código errado. Confira o que aparece no celular.",
+        Situacao.SemResposta => "Procurando o celular… Confira se o Oryon dele está iniciado e na mesma rede.",
+        Situacao.CodigoErrado => "Este celular foi pareado com outro computador. Clique em Parear celular.",
         Situacao.Substituido => "Outro computador assumiu a transmissão.",
         Situacao.Parado => "A transmissão foi parada no celular. Esperando ela voltar…",
         Situacao.SemCamera => "O celular não conseguiu usar a câmera. Veja o aviso na tela dele.",
+        Situacao.CameraOcupada => "Outro app está usando a câmera do celular. O vídeo volta sozinho quando ele soltar.",
         Situacao.IdentidadeFalsa => "Quem respondeu não é o seu celular. A conexão foi recusada.",
         _ => "",
     };
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (!_saindo)
+        {
+            e.Cancel = true;
+            Hide();
+            FoiParaBandeja?.Invoke();
+            return;
+        }
         _parar?.Cancel();
         base.OnClosing(e);
     }

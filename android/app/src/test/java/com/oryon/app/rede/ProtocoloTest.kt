@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -36,6 +37,19 @@ class ProtocoloTest {
         val certa = Autenticacao(segredo, hex("certificado"))
         val falsa = Autenticacao(segredo, outro).provaDoPc(hex("numeroCelular"), hex("numeroPc"))
         assertFalse(certa.confere(certa.provaDoPc(hex("numeroCelular"), hex("numeroPc")), falsa))
+    }
+
+    @Test
+    fun `procura e qr conferem com os vetores do PC`() {
+        val segredo = Codigo.segredo(vetores.getValue("codigo"))
+        assertArrayEquals(hex("procuraResposta"), Procura.responder(segredo, hex("procuraPergunta")))
+        assertNull(Procura.responder(ByteArray(10), hex("procuraPergunta"))) // outro PC: silêncio
+        assertNull(Procura.responder(segredo, hex("procuraPergunta").copyOf(36)))
+        assertNull(Procura.responder(segredo, ByteArray(37)))
+        assertEquals(vetores.getValue("codigo"), Codigo.doQr(vetores.getValue("qr")))
+        assertNull(Codigo.doQr("https://exemplo.com"))
+        assertNull(Codigo.doQr("ORYONTESTE234567"))
+        assertNull(Codigo.doQr("oryon:1:ORYONTESTE23456"))
     }
 
     @Test

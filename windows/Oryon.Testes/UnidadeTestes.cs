@@ -22,6 +22,29 @@ public class UnidadeTestes
     }
 
     [Fact]
+    public void Procura_e_qr_conferem_com_os_vetores_do_celular()
+    {
+        var segredo = Codigo.Segredo(Vetores["codigo"])!;
+        Assert.Equal(Hex("procuraPergunta"), Procura.Pergunta(segredo, Hex("procuraNumero")));
+        Assert.Equal(Hex("procuraResposta"), Procura.Resposta(segredo, Hex("procuraNumero")));
+        Assert.Equal(Vetores["qr"], Codigo.Qr(Vetores["codigo"]));
+        Assert.NotNull(Codigo.Segredo(Codigo.Gerar()));
+        Assert.NotEqual(Codigo.Gerar(), Codigo.Gerar());
+    }
+
+    [Fact]
+    public void Procura_fica_na_rede_de_casa()
+    {
+        var casa = Procura.Faixa(System.Net.IPAddress.Parse("192.168.0.20"), 24).Select(e => e.ToString()).ToList();
+        Assert.Equal(253, casa.Count);
+        Assert.Equal(("192.168.0.1", "192.168.0.254"), (casa[0], casa[^1]));
+        Assert.DoesNotContain("192.168.0.20", casa);
+        Assert.Equal(253, Procura.Faixa(System.Net.IPAddress.Parse("10.1.2.3"), 8).Count()); // rede enorme: só os próximos
+        Assert.Empty(Procura.Faixa(System.Net.IPAddress.Parse("100.64.0.9"), 10)); // Tailscale
+        Assert.Empty(Procura.Faixa(System.Net.IPAddress.Parse("8.8.8.8"), 24)); // internet
+    }
+
+    [Fact]
     public void Codigo_aceita_espacos_minusculas_e_letras_parecidas()
     {
         Assert.Equal(Codigo.Segredo("OIBAOIBAOIBAOIBA"), Codigo.Segredo("018a 018a-018a 018a"));

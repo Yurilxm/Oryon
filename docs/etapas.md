@@ -6,7 +6,7 @@
 | 1. Câmera virtual | Imagem de teste animada, sem celular | Chega ao outro participante em WhatsApp e Teams e em 2 dos outros 3 apps; sobrevive a reiniciar o PC |
 | 2. Vídeo pelo Wi-Fi | Celular → prévia no PC | 720p30 por 10 min; mediana ≤ 150 ms, p95 ≤ 250 ms; sem atraso crescente |
 | 3. Integração | Celular → câmera virtual → apps | 5 de 5 apps ou exceção documentada; 15 min em cada |
-| 4. Uso diário | mDNS, QR, IP manual, bandeja, reconexão | Pareia em 1 min; recusa aparelho não pareado; volta em 5 s |
+| 4. Uso diário | Procura na rede, QR, IP manual, bandeja, reconexão | Pareia em 1 min; recusa aparelho não pareado; volta em 5 s |
 | 5. Robustez | Testes longos, instalador | 2 h sem queda nem memória crescente; desinstala sem deixar câmera |
 
 Se WhatsApp ou Teams falhar na Etapa 1, o projeto para e é reavaliado antes do app Android.
@@ -51,3 +51,12 @@ Histórico da etapa:
 - Queda longa: das 20:09 às 20:44 o celular saiu do alcance do Wi-Fi (sinal de -70 dBm antes de cair) e o vídeo voltou sozinho. A segunda queda e a hora dos 720 quadros perdidos não ficaram registradas; o `sessao.log` passa a guardar isso.
 - Em pé, as laterais agora mostram o próprio vídeo desfocado, no lugar do preto.
 - Ponto vermelho na tela de espera: a câmera não abriu a memória ou não recebeu o usuário, e nenhum vídeo vai entrar.
+
+**Etapa 4: aceita (27/12/2026).**
+
+- mDNS trocado por pergunta direta a cada endereço da rede: neste PC, nenhum aparelho respondeu ao mDNS. No g17, achado em cerca de 1 s com o endereço guardado errado.
+- Outro app tomou a câmera do g17 e saiu: o vídeo voltou em 2 s, na mesma conexão. Isto resolve a pendência da Etapa 3.
+- Parar e Iniciar no g17: conectado de novo em cerca de 1 s. Código errado fica sem resposta.
+- Pareamento por QR com o g17: conectado 25 s depois da primeira tentativa do PC ao abrir.
+- Wi-Fi desligado e ligado: 34 s fora do ar, porque o celular entrou antes em outra rede da casa. De volta à rede certa, cerca de 5 s ou menos, pela contagem do usuário; o registro não separa os dois trechos.
+- Fechar no X mantém a câmera; Sair encerra.

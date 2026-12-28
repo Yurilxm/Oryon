@@ -24,6 +24,8 @@ import com.oryon.app.R
 import com.oryon.app.camera.Captura
 import com.oryon.app.camera.Codificador
 import com.oryon.app.camera.Formato
+import com.oryon.app.rede.Codigo
+import com.oryon.app.rede.Procura
 import com.oryon.app.rede.Protocolo
 import com.oryon.app.rede.Servidor
 import com.oryon.app.rede.Sessao
@@ -32,6 +34,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,6 +48,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private lateinit var acordado: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
     private var servidor: Servidor? = null
+    private var procura: Procura? = null
     private var ligando: Job? = null
     private var formato: Formato? = null
     private var cameraLigada = false
@@ -52,9 +56,12 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     @Volatile
     private var sessao: Sessao? = null
 
+    @Volatile
+    private var ocupada = false
+
     override fun onCreate() {
         super.onCreate()
-        captura = Captura(this, this, ::aoFormato, ::aoQuadro, ::aoFalharCamera)
+        captura = Captura(this, this, ::aoFormato, ::aoQuadro, ::aoPerderCamera, ::aoFalharCamera)
         acordado = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "oryon:transmissao").apply { setReferenceCounted(false) }
         wifi = applicationContext.getSystemService(WifiManager::class.java)
@@ -101,6 +108,12 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
                 }
                 mostrar(Estado.Aguardando)
                 servidor?.iniciar()
+                procura = try {
+                    Procura(Codigo.segredo(app.identidade.codigo)).also { it.iniciar() }
+                } catch (e: IOException) { // dá para conectar pelo endereço
+                    Log.w(TAG, "Sem procura na rede", e)
+                    null
+                }
             } catch (e: IOException) {
                 falhar("A porta ${Protocolo.PORTA} está ocupada")
             } catch (e: java.security.GeneralSecurityException) {
@@ -133,7 +146,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         lifecycleScope.launch {
             if (this@TransmissaoService.sessao != null || servidor == null) return@launch
             desligarCamera()
-            if (app.estado.value == Estado.Transmitindo) mostrar(Estado.Aguardando)
+            if (app.estado.value == Estado.Transmitindo || app.estado.value == Estado.CameraOcupada) mostrar(Estado.Aguardando)
         }
     }
 
@@ -147,6 +160,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private fun desligarCamera() {
         ligando?.cancel()
         cameraLigada = false
+        ocupada = false
         captura.desligar()
         soltar()
     }
@@ -168,7 +182,33 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     }
 
     private fun aoQuadro(quadro: com.oryon.app.rede.Quadro) {
+        if (ocupada) {
+            ocupada = false
+            lifecycleScope.launch { if (app.estado.value == Estado.CameraOcupada) mostrar(Estado.Transmitindo) }
+        }
         if (sessao?.fila?.entrar(quadro) == true) lifecycleScope.launch { captura.pedirChave() }
+    }
+
+    /** A conexão continua: só o vídeo espera o outro app soltar a câmera. */
+    private fun aoPerderCamera() {
+        val destino = sessao ?: return
+        ocupada = true
+        if (app.estado.value != Estado.CameraOcupada) mostrar(Estado.CameraOcupada)
+        avisos.execute {
+            try {
+                destino.enviar(Protocolo.PAUSA, ByteArray(0))
+            } catch (e: IOException) {
+                Log.i(TAG, "Pausa não enviada: ${e.message}")
+            }
+        }
+        formato = null
+        val frontal = app.frontal.value
+        ligando?.cancel()
+        ligando = lifecycleScope.launch {
+            delay(1000) // a troca de dono leva um instante, e nele a câmera parece livre
+            captura.esperarLivre(frontal)
+            captura.ligar(frontal, app.ajustes.estado.value.da(frontal))
+        }
     }
 
     private fun aoFalharCamera(texto: String) {
@@ -184,7 +224,11 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
 
     private fun mostrar(estado: Estado) {
         app.estado.value = estado
-        val texto = if (estado == Estado.Transmitindo) "Câmera ligada: transmitindo para o computador" else "Aguardando o computador"
+        val texto = when (estado) {
+            Estado.Transmitindo -> "Câmera ligada: transmitindo para o computador"
+            Estado.CameraOcupada -> "Outro app está usando a câmera"
+            else -> "Aguardando o computador"
+        }
         getSystemService(NotificationManager::class.java).notify(AVISO, notificacao(texto))
     }
 
@@ -210,6 +254,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     }
 
     override fun onDestroy() {
+        procura?.parar()
         servidor?.parar()
         servidor = null
         sessao = null

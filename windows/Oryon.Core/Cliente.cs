@@ -5,13 +5,13 @@ using System.Security.Cryptography;
 
 namespace Oryon.Core;
 
-public enum Situacao { Conectando, Conectado, SemResposta, CodigoErrado, Substituido, Parado, SemCamera, IdentidadeFalsa }
+public enum Situacao { Conectando, Conectado, SemResposta, CodigoErrado, Substituido, Parado, SemCamera, CameraOcupada, IdentidadeFalsa }
 
 /// <summary>Conecta, prova o código, recebe e decodifica. Reconecta sozinho até ser cancelado.</summary>
 public sealed class Cliente(ITransporte transporte, byte[] segredo)
 {
     private static readonly TimeSpan Silencio = TimeSpan.FromSeconds(5);
-    private static readonly double[] Esperas = [0.3, 1, 2, 3];
+    private static readonly double[] Esperas = [0.3, 1];
 
     public Medidor Medidor { get; } = new();
 
@@ -91,6 +91,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
         Decodificador? decodificador = null;
         Formato? formato = null;
         var esperandoChave = true;
+        var pausado = false;
         try
         {
             while (true)
@@ -106,12 +107,23 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
                         break;
                     case Tipo.Fim:
                         return Traduzir(m.Dados);
+                    case Tipo.Pausa:
+                        if (!pausado) MudouSituacao?.Invoke(Situacao.CameraOcupada);
+                        pausado = true;
+                        break;
                     case Tipo.Quadro:
                         var q = Protocolo.LerQuadro(m.Dados);
                         AtrasoIncompleto = q.Estimada;
                         if (esperandoChave && !q.Chave) break;
                         // Chave pode ser outra câmera, com outro tamanho: o decodificador se adapta
                         esperandoChave = false;
+                        if (pausado)
+                        {
+                            pausado = false;
+                            Medidor.Pausa();
+                            Sessao.Pausa();
+                            MudouSituacao?.Invoke(Situacao.Conectado);
+                        }
                         int prontas;
                         try
                         {

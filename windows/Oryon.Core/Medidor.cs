@@ -78,6 +78,12 @@ public sealed class Medidor
         lock (_trava) (_numero, _emenda) = (null, true);
     }
 
+    /// <summary>Vídeo parado de propósito: o tempo não conta como vídeo lento.</summary>
+    public void Pausa()
+    {
+        lock (_trava) _emenda = true;
+    }
+
     public Resumo Ler(bool zerar = false)
     {
         lock (_trava)

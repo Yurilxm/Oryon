@@ -4,7 +4,7 @@ namespace Oryon.Core;
 
 public enum Tipo : byte
 {
-    Ola = 1, ProvaCelular = 2, Config = 3, Quadro = 4, Pong = 5, Fim = 6,
+    Ola = 1, ProvaCelular = 2, Config = 3, Quadro = 4, Pong = 5, Fim = 6, Pausa = 7,
     ProvaPc = 64, Ping = 65, PedirChave = 66,
 }
 
