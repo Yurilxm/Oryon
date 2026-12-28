@@ -59,6 +59,7 @@ public partial class Janela : Window
         var cliente = _cliente = new Cliente(new TransporteTls(endereco), segredo);
         _quedas = _segundos = 0;
         var conectado = false;
+        Situacao? ultima = null;
         var configuracao = new Configuracao(endereco, CodigoTexto.Text);
         cliente.Imagem += AoReceberImagem;
         cliente.MudouSituacao += s => Dispatcher.BeginInvoke(() =>
@@ -67,7 +68,9 @@ public partial class Janela : Window
             Aviso.Text = Explicar(s);
             if (conectado && s == Situacao.SemResposta) _quedas++;
             conectado = s == Situacao.Conectado;
-            Registro.Escrever(s.ToString());
+            // Só a primeira tentativa: insistir a cada 3 s encheria o registro
+            if (s != Situacao.Conectando && s != ultima) Registro.Escrever(s.ToString());
+            if (s != Situacao.Conectando) ultima = s;
             if (s != Situacao.Conectado) return;
             try { configuracao.Gravar(); }
             catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { Aviso.Text += " Não deu para guardar o código."; }
@@ -148,7 +151,7 @@ public partial class Janela : Window
         // Só o que ajuda a achar a hora de um problema, mais um resumo por minuto
         if (r.Perdidos > 0 || r.MaiorPausaMs > 500)
             Registro.Escrever($"perdidos {r.Perdidos}, pausa {r.MaiorPausaMs:F0} ms, p95 {r.P95Ms:F0} ms, rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms");
-        if (++_segundos % 60 == 0) Registro.Escrever(Sessao(_cliente));
+        if (r.Quadros > 0 && ++_segundos % 60 == 0) Registro.Escrever(Sessao(_cliente));
         Medidas.Text = (r.Quadros == 0
             ? "Sem vídeo"
             : $"{r.Fps:F0} fps   atraso {(_cliente.AtrasoIncompleto ? "acima de " : "")}{r.MedianaMs:F0} ms (p95 {r.P95Ms:F0} ms)   perdidos {r.Perdidos}   rede {_cliente.Relogio.IdaEVoltaUs / 1000.0:F0} ms") + "\n" + Sessao(_cliente);
