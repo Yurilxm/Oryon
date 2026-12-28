@@ -161,7 +161,7 @@ public class IntegracaoTestes
 
     /// <summary>Faz o papel da câmera: confere o formato da memória descrito em Ponte.h.</summary>
     [Fact]
-    public async Task Video_em_pe_chega_a_camera_com_barras()
+    public async Task Video_em_pe_chega_a_camera_com_fundo_desfocado()
     {
         const int quadro = 1280 * 720 * 3 / 2;
         using var celular = new CelularFalso(); // rotação 90
@@ -189,8 +189,14 @@ public class IntegracaoTestes
             Assert.Equal(n * 2, vista.ReadInt64(24 + n % 3 * 16));
             var linha = new byte[1280];
             vista.ReadArray(4096 + n % 3 * quadro + 360 * 1280, linha, 0, 1280);
-            Assert.All(linha[..438], p => Assert.Equal(16, p));
-            Assert.All(linha[842..], p => Assert.Equal(16, p));
+            // Desfocado: vizinhos quase iguais, sem o fundo todo ser uma cor só
+            foreach (var lado in new[] { linha[..438], linha[842..] })
+            {
+                Assert.All(lado.Zip(lado.Skip(1)), p => Assert.InRange(Math.Abs(p.First - p.Second), 0, 3));
+            }
+            var tudo = new byte[1280 * 720];
+            vista.ReadArray(4096 + n % 3 * quadro, tudo, 0, tudo.Length);
+            Assert.True(tudo.Where((_, i) => i % 1280 < 438).Distinct().Count() > 5, "fundo liso");
             Assert.True(linha[438..842].Distinct().Count() > 5, "imagem vazia");
             Assert.False(camera.EmUso);
             vista.Write(16, Relogio.AgoraUs * 10);

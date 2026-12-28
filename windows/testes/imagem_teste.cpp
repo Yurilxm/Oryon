@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "Imagem.h"
@@ -65,7 +66,7 @@ int main() {
         CONFERE(bgra[(c.y * c.largura + c.x) * 4 + 1] == 255);
     }
 
-    // Composição: em pé vira faixa central de 404x720 com barras; o canto branco cai no lugar certo
+    // Composição: em pé vira faixa central de 404x720 sobre fundo escurecido; o canto branco cai no lugar certo
     Tela o(1280, 720, 32), d(1280, 720, 64);
     const Tela fundo = [] { Tela t(1280, 720, 32); std::fill(t.d.begin(), t.d.end(), uint8_t(128)); return t; }();
     const struct { int graus, x0, x1, bx, by; } casos[] = {
@@ -78,7 +79,7 @@ int main() {
         const auto luz = [&](int x, int l) { return d.d[size_t(l) * d.passo + x]; };
         CONFERE(luz(c.bx, c.by) == 235);
         CONFERE(luz(640, 360) == 128);
-        CONFERE(c.x0 == 0 || (luz(c.x0 - 1, 360) == 16 && luz(c.x1, 360) == 16 && luz(c.x0, 360) == 128 && luz(c.x1 - 1, 360) == 128));
+        CONFERE(c.x0 == 0 || (std::abs(luz(c.x0 - 1, 360) - 79) <= 1 && std::abs(luz(c.x1, 360) - 79) <= 1 && luz(0, 0) != 0xAA && luz(1279, 719) != 0xAA && luz(c.x0, 360) == 128 && luz(c.x1 - 1, 360) == 128));
         CONFERE(d.d[1280] == 0xAA);
     }
     for (int graus = 0; graus < 360; graus += 90) {

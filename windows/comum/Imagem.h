@@ -23,7 +23,8 @@ inline constexpr int kTextoAltura = 128;
 /// O ponto fica vermelho se a câmera não sabe de quem aceitar vídeo.
 void desenharEspera(const QuadroNv12& q, const uint8_t* texto, uint64_t numeroDoQuadro, bool erro);
 
-/// Gira (0, 90, 180 ou 270, sentido horário), ajusta ao destino sem distorcer e centraliza com barras pretas.
+/// Gira (0, 90, 180 ou 270, sentido horário), ajusta ao destino sem distorcer nem cortar e centraliza.
+/// O que sobra é preenchido com a própria imagem ampliada, desfocada e mais escura.
 void compor(const QuadroNv12& origem, int rotacao, const QuadroNv12& destino);
 
 void copiarNv12(const QuadroNv12& origem, const QuadroNv12& destino);

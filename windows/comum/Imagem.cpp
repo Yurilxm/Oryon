@@ -144,6 +144,91 @@ void ajustarPlano(const uint8_t* o, int passoO, int l, int a, int rotacao, uint8
     }
 }
 
+constexpr int kFundoL = 80, kFundoA = 45;
+
+/// O centro da imagem já de pé, na proporção do destino, reduzido a 80x45 e suavizado.
+template <int C>
+void reduzirFundo(const uint8_t* o, int passoO, int l, int a, int rotacao, uint8_t (&f)[kFundoA][kFundoL * C]) {
+    const bool deitado = rotacao % 180 != 0;
+    const int lp = deitado ? a : l, ap = deitado ? l : a; // medidas de pé
+    int lc = lp, ac = ap;
+    if (int64_t(lp) * kFundoA > int64_t(ap) * kFundoL) lc = std::max(1, ap * kFundoL / kFundoA);
+    else ac = std::max(1, lp * kFundoA / kFundoL);
+    const int u0 = (lp - lc) / 2, v0 = (ap - ac) / 2;
+    int m[kFundoA][kFundoL][C];
+    for (int j = 0; j < kFundoA; ++j) {
+        const int va = v0 + j * ac / kFundoA, vb = std::max(va + 1, v0 + (j + 1) * ac / kFundoA);
+        for (int i = 0; i < kFundoL; ++i) {
+            const int ua = u0 + i * lc / kFundoL, ub = std::max(ua + 1, u0 + (i + 1) * lc / kFundoL);
+            int soma[C] = {}, n = 0;
+            for (int v = va; v < vb; ++v)
+                for (int u = ua; u < ub; ++u, ++n) {
+                    int x = u, y = v;
+                    if (rotacao == 90) { x = v; y = a - 1 - u; }
+                    else if (rotacao == 180) { x = l - 1 - u; y = a - 1 - v; }
+                    else if (rotacao == 270) { x = l - 1 - v; y = u; }
+                    const uint8_t* p = o + ptrdiff_t(y) * passoO + ptrdiff_t(x) * C;
+                    for (int c = 0; c < C; ++c) soma[c] += p[c];
+                }
+            for (int c = 0; c < C; ++c) m[j][i][c] = soma[c] * 16 / n; // 4 bits a mais para não formar faixas
+        }
+    }
+    int t[kFundoA][kFundoL][C];
+    for (int volta = 0; volta < 3; ++volta) { // três médias seguidas parecem um desfoque de lente
+        for (int j = 0; j < kFundoA; ++j)
+            for (int i = 0; i < kFundoL; ++i)
+                for (int c = 0; c < C; ++c) {
+                    int s = 0;
+                    for (int k = -2; k <= 2; ++k) s += m[j][std::clamp(i + k, 0, kFundoL - 1)][c];
+                    t[j][i][c] = s / 5;
+                }
+        for (int j = 0; j < kFundoA; ++j)
+            for (int i = 0; i < kFundoL; ++i)
+                for (int c = 0; c < C; ++c) {
+                    int s = 0;
+                    for (int k = -2; k <= 2; ++k) s += t[std::clamp(j + k, 0, kFundoA - 1)][i][c];
+                    m[j][i][c] = s / 5;
+                }
+    }
+    // Mais escuro e menos colorido, para o rosto continuar sendo o assunto
+    const int neutro = C == 1 ? 16 : 128;
+    for (int j = 0; j < kFundoA; ++j)
+        for (int i = 0; i < kFundoL; ++i)
+            for (int c = 0; c < C; ++c)
+                f[j][i * C + c] = static_cast<uint8_t>(neutro + (m[j][i][c] - neutro * 16) * (C == 1 ? 9 : 12) / 256);
+}
+
+/// Amplia o fundo só no retângulo pedido. dl, da: tamanho do destino inteiro.
+template <int C>
+void pintarFundo(const uint8_t (&f)[kFundoA][kFundoL * C], uint8_t* d, int passoD, int dl, int da, int x0, int y0, int x1, int y1) {
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int j = y0; j < y1; ++j) {
+        const int y = std::clamp((2 * j + 1) * kFundoA * 128 / da - 128, 0, (kFundoA - 1) * 256);
+        const int yi = y >> 8, fy = y & 255, yn = std::min(yi + 1, kFundoA - 1);
+        int linha[(kFundoL + 1) * C];
+        for (int k = 0; k < kFundoL * C; ++k) linha[k] = f[yi][k] * (256 - fy) + f[yn][k] * fy;
+        for (int c = 0; c < C; ++c) linha[kFundoL * C + c] = linha[(kFundoL - 1) * C + c];
+        uint8_t* s = d + ptrdiff_t(j) * passoD;
+        for (int i = x0; i < x1; ++i) {
+            const int x = std::clamp((2 * i + 1) * kFundoL * 128 / dl - 128, 0, (kFundoL - 1) * 256);
+            const int xi = (x >> 8) * C, fx = x & 255;
+            for (int c = 0; c < C; ++c)
+                s[i * C + c] = static_cast<uint8_t>((linha[xi + c] * (256 - fx) + linha[xi + C + c] * fx + 32768) >> 16);
+        }
+    }
+}
+
+template <int C>
+void preencherSobras(const uint8_t* o, int passoO, int l, int a, int rotacao, uint8_t* d, int passoD, int dl, int da, int x, int y,
+                     int lx, int ay) {
+    uint8_t f[kFundoA][kFundoL * C];
+    reduzirFundo<C>(o, passoO, l, a, rotacao, f);
+    pintarFundo<C>(f, d, passoD, dl, da, 0, 0, dl, y);
+    pintarFundo<C>(f, d, passoD, dl, da, 0, y + ay, dl, da);
+    pintarFundo<C>(f, d, passoD, dl, da, 0, y, x, y + ay);
+    pintarFundo<C>(f, d, passoD, dl, da, x + lx, y, dl, y + ay);
+}
+
 } // namespace
 
 void compor(const QuadroNv12& o, int rotacao, const QuadroNv12& d) {
@@ -156,10 +241,11 @@ void compor(const QuadroNv12& o, int rotacao, const QuadroNv12& d) {
     const int x = (d.largura - dl) / 2 & ~1, y = (d.altura - da) / 2 & ~1;
     if (rotacao == 0 && dl == o.largura && da == o.altura && dl == d.largura && da == d.altura) return copiarNv12(o, d);
 
-    retangulo(d, 0, 0, d.largura, y, kPreto);
-    retangulo(d, 0, y + da, d.largura, d.altura - y - da, kPreto);
-    retangulo(d, 0, y, x, da, kPreto);
-    retangulo(d, x + dl, y, d.largura - x - dl, da, kPreto);
+    if (dl != d.largura || da != d.altura) {
+        preencherSobras<1>(o.y, o.passoY, o.largura, o.altura, rotacao, d.y, d.passoY, d.largura, d.altura, x, y, dl, da);
+        preencherSobras<2>(o.uv, o.passoUv, o.largura / 2, o.altura / 2, rotacao, d.uv, d.passoUv, d.largura / 2, d.altura / 2, x / 2,
+                           y / 2, dl / 2, da / 2);
+    }
     ajustarPlano<1>(o.y, o.passoY, o.largura, o.altura, rotacao, d.y + ptrdiff_t(y) * d.passoY + x, d.passoY, dl, da);
     ajustarPlano<2>(o.uv, o.passoUv, o.largura / 2, o.altura / 2, rotacao, d.uv + ptrdiff_t(y / 2) * d.passoUv + x, d.passoUv,
                     dl / 2, da / 2);
