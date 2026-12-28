@@ -14,7 +14,17 @@ public partial class Janela : Window
     private readonly Lock _trava = new();
     private CancellationTokenSource? _parar;
     private readonly CameraVirtual _camera = new();
-    private bool _cameraLigada;
+    private bool _cameraLigada, _saindo;
+    private volatile bool _escondida = true;
+
+    public event Action? FoiParaBandeja;
+
+    /// <summary>Uma linha para quem não está com a janela aberta.</summary>
+    public event Action<string>? Resumo;
+
+    public bool CameraLigada => _cameraLigada;
+    public bool PodeAlternarCamera => BotaoCamera.IsEnabled;
+
     private int _quedas, _segundos;
     private volatile Cliente? _cliente;
     private WriteableBitmap? _bitmap;
@@ -31,8 +41,11 @@ public partial class Janela : Window
         {
             MostrarMedidas();
             if (_cameraLigada) MostrarCamera();
+            Resumo?.Invoke($"Oryon: {Aviso.Text}\n{AvisoCamera.Text}");
         };
         _relogio.Start();
+        IsVisibleChanged += (_, _) => _escondida = !IsVisible;
+        if (Preferencias.CameraLigada && CameraVirtual.Instalada) AlternarCamera();
         if (Configuracao.Ler() is { } c) Conectar(c.Codigo, c.Endereco);
         else Parear();
     }
@@ -139,7 +152,22 @@ public partial class Janela : Window
         Botao.IsEnabled = true;
     }
 
-    private async void AoClicarCamera(object sender, RoutedEventArgs e)
+    private void AoClicarCamera(object sender, RoutedEventArgs e) => AlternarCamera();
+
+    public void Mostrar()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    public void Sair()
+    {
+        _saindo = true;
+        Close();
+    }
+
+    public async void AlternarCamera()
     {
         if (!_cameraLigada && !CameraVirtual.Instalada)
         {
@@ -151,7 +179,7 @@ public partial class Janela : Window
         try
         {
             await Task.Run(_cameraLigada ? _camera.Desligar : _camera.Ligar);
-            _cameraLigada = !_cameraLigada;
+            Preferencias.CameraLigada = _cameraLigada = !_cameraLigada;
             MostrarCamera();
         }
         catch (Exception erro) { AvisoCamera.Text = $"O Windows não ligou a câmera (0x{erro.HResult:X8})."; }
@@ -167,6 +195,7 @@ public partial class Janela : Window
     {
         if (_cliente != cliente) return;
         _camera.Publicar(d, f.Rotacao); // antes da prévia: é este vídeo que tem pressa
+        if (_escondida) return; // ninguém está olhando a prévia
         lock (_trava)
         {
             var n = d.Largura * d.Altura * 4;
@@ -229,6 +258,13 @@ public partial class Janela : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (!_saindo)
+        {
+            e.Cancel = true;
+            Hide();
+            FoiParaBandeja?.Invoke();
+            return;
+        }
         _parar?.Cancel();
         base.OnClosing(e);
     }

@@ -3,7 +3,13 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Oryon</AssemblyName>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms> <!-- só o ícone da bandeja -->
+    <ApplicationIcon>oryon.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
   <ItemGroup><PackageReference Include="QRCoder" Version="1.10.0" /></ItemGroup>
   <ItemGroup><ProjectReference Include="..\Oryon.Core\Oryon.Core.csproj" /></ItemGroup>
 </Project>

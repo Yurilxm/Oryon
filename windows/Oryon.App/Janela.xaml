@@ -15,7 +15,7 @@
     <Border Background="Black" CornerRadius="6">
       <Grid>
         <Image x:Name="Previa" Stretch="Uniform" />
-        <ScrollViewer x:Name="Pareamento" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+        <ScrollViewer x:Name="Pareamento" Background="Black" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
           <StackPanel MaxWidth="460" Margin="24" VerticalAlignment="Center">
             <TextBlock Text="Parear celular" FontSize="22" FontWeight="SemiBold" Foreground="White" />
             <TextBlock Margin="0,8,0,16" TextWrapping="Wrap" Foreground="White" FontSize="14"
