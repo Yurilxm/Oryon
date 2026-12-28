@@ -26,7 +26,7 @@ cliente.MudouSituacao += s =>
 {
     Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {s}");
     if (s == Situacao.Parado) parada.TrySetResult();
-    else if (conectado && s != Situacao.Conectado) quedas++;
+    else if (conectado && s is not (Situacao.Conectado or Situacao.CameraOcupada)) quedas++;
     conectado = s == Situacao.Conectado;
 };
 cliente.Imagem += (_, f) =>

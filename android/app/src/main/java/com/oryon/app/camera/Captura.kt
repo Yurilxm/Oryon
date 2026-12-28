@@ -3,6 +3,7 @@ package com.oryon.app.camera
 import android.content.Context
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
@@ -34,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.oryon.app.rede.Quadro
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 data class Formato(val largura: Int, val altura: Int, val rotacao: Int, val frontal: Boolean)
 
@@ -45,6 +48,7 @@ class Captura(
     private val dono: LifecycleOwner,
     private val aoFormato: (Formato) -> Unit,
     private val aoQuadro: (Quadro) -> Unit,
+    private val aoPerder: () -> Unit,
     private val aoFalhar: (String) -> Unit,
 ) {
     private val principal = ContextCompat.getMainExecutor(contexto)
@@ -103,11 +107,35 @@ class Captura(
             aplicarBrilho()
             ligada.cameraInfo.cameraState.observe(dono) { estado ->
                 val erro = estado.error ?: return@observe
-                if (uso === novo) aoFalhar(explicar(erro.code))
+                if (uso !== novo) return@observe
+                Log.w("OryonCaptura", "Erro ${erro.code} da câmera")
+                if (erro.code !in PASSAGEIROS) return@observe aoFalhar(explicar(erro.code))
+                desligar()
+                aoPerder()
             }
             posicao.enable()
         } catch (e: IllegalArgumentException) {
             aoFalhar("A câmera não aceitou a configuração")
+        }
+    }
+
+    /** Espera nenhum outro app estar com a câmera. */
+    suspend fun esperarLivre(frontal: Boolean) {
+        val p = provedor ?: return
+        val seletor = if (frontal) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        val desejada = Camera2CameraInfo.from(p.getCameraInfo(seletor)).cameraId
+        val cameras = contexto.getSystemService(CameraManager::class.java)
+        suspendCancellableCoroutine { espera ->
+            // O Android avisa já ao registrar se ela estiver livre
+            val aviso = object : CameraManager.AvailabilityCallback() {
+                override fun onCameraAvailable(id: String) {
+                    if (id != desejada || !espera.isActive) return
+                    cameras.unregisterAvailabilityCallback(this)
+                    espera.resume(Unit)
+                }
+            }
+            cameras.registerAvailabilityCallback(principal, aviso)
+            espera.invokeOnCancellation { cameras.unregisterAvailabilityCallback(aviso) }
         }
     }
 
@@ -236,13 +264,16 @@ class Captura(
     }
 
     private fun explicar(codigo: Int) = when (codigo) {
-        CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE -> "Outro app está usando a câmera"
         CameraState.ERROR_CAMERA_DISABLED -> "A câmera está bloqueada neste celular"
         CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "O modo Não perturbe bloqueou a câmera"
         else -> "Falha na câmera (código $codigo)"
     }
 
     companion object {
+        private val PASSAGEIROS = setOf(
+            CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE, CameraState.ERROR_OTHER_RECOVERABLE_ERROR
+        )
+
         /** Cerca de 5 vezes por segundo: dá tempo de a câmera obedecer antes da próxima conta. */
         private const val MEDIR_A_CADA = 6
 

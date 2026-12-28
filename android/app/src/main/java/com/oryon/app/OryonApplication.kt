@@ -10,6 +10,9 @@ sealed interface Estado {
     data object Preparando : Estado
     data object Aguardando : Estado
     data object Transmitindo : Estado
+
+    /** Outro app pegou a câmera; volta sozinho quando ele soltar. */
+    data object CameraOcupada : Estado
     data class Falha(val texto: String) : Estado
 }
 

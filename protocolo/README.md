@@ -13,6 +13,7 @@ Toda mensagem: `tipo u8`, `tamanho u32`, `dados`. Limites: 4 MiB vindo do celula
 | 4 | celular → PC | QUADRO | número u32, marcas u8 (1: quadro-chave; 2: captura estimada), captura i64, envio i64, H.264 Annex B |
 | 5 | celular → PC | PONG | t0 i64 (eco), chegada i64, saída i64 |
 | 6 | celular → PC | FIM | motivo u8: 1 código errado, 2 substituído por outra conexão, 3 parado pela pessoa, 4 câmera indisponível |
+| 7 | celular → PC | PAUSA | vazio: outro app pegou a câmera; os quadros voltam sozinhos |
 | 65 | PC → celular | PING | t0 i64 |
 | 66 | PC → celular | PEDIR_CHAVE | vazio |
 

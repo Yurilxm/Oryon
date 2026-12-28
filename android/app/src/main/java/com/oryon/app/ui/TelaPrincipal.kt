@@ -52,7 +52,7 @@ private val Cores = darkColorScheme(
     error = Color(0xFFEF5350),
 )
 
-val Estado.ativo get() = this is Estado.Preparando || this is Estado.Aguardando || this is Estado.Transmitindo
+val Estado.ativo get() = this != Estado.Parado && this !is Estado.Falha
 
 @Composable
 fun TelaPrincipal(
@@ -152,6 +152,7 @@ private fun Situacao(estado: Estado) {
         Estado.Preparando -> Cores.primary to "Preparando"
         Estado.Aguardando -> Cores.primary to "Aguardando o computador. A câmera está desligada."
         Estado.Transmitindo -> Cores.error to "Transmitindo. A câmera está ligada."
+        Estado.CameraOcupada -> Cores.primary to "Outro app está usando a câmera. O vídeo volta quando ele soltar."
         is Estado.Falha -> Cores.error to estado.texto
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

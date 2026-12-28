@@ -222,6 +222,7 @@ public partial class Janela : Window
         Situacao.Substituido => "Outro computador assumiu a transmissão.",
         Situacao.Parado => "A transmissão foi parada no celular. Esperando ela voltar…",
         Situacao.SemCamera => "O celular não conseguiu usar a câmera. Veja o aviso na tela dele.",
+        Situacao.CameraOcupada => "Outro app está usando a câmera do celular. O vídeo volta sozinho quando ele soltar.",
         Situacao.IdentidadeFalsa => "Quem respondeu não é o seu celular. A conexão foi recusada.",
         _ => "",
     };

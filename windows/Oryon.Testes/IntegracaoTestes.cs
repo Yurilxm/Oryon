@@ -28,6 +28,7 @@ internal sealed class CelularFalso : IDisposable
     public bool MentirIdentidade { get; init; }
     public bool Mudo { get; init; }
     public int CairNoQuadro { get; init; } = -1;
+    public int PausarNoQuadro { get; init; } = -1;
     public int EstragarQuadro { get; init; } = -1;
 
     public CelularFalso()
@@ -86,6 +87,11 @@ internal sealed class CelularFalso : IDisposable
         for (var i = 0; ; i++)
         {
             if (conexao == 1 && i == CairNoQuadro) return;
+            if (i == PausarNoQuadro)
+            {
+                await Enviar(Protocolo.Montar(Tipo.Pausa));
+                await Task.Delay(1000);
+            }
             var video = Video[i % Video.Count];
             var d = new byte[21 + video.Length];
             BinaryPrimitives.WriteInt32BigEndian(d, i);
@@ -227,6 +233,21 @@ public class IntegracaoTestes
 
         // Outro código: o celular nem responde
         Assert.Null(await Procura.AcharAsync(new byte[10], rede, TimeSpan.FromMilliseconds(400), default, celular.Porta));
+    }
+
+    [Fact]
+    public async Task Camera_ocupada_pausa_e_volta_na_mesma_conexao()
+    {
+        using var celular = new CelularFalso { PausarNoQuadro = 30 };
+        var cliente = new Cliente(new TransporteTls("127.0.0.1", celular.Porta), CelularFalso.Segredo);
+        var situacoes = new List<Situacao>();
+        cliente.MudouSituacao += situacoes.Add;
+        using var parar = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cliente.ExecutarAsync(parar.Token));
+        Assert.Equal([Situacao.Conectando, Situacao.Conectado, Situacao.CameraOcupada, Situacao.Conectado], situacoes);
+        Assert.Equal(1, celular.Conexoes);
+        var r = cliente.Sessao.Ler();
+        Assert.True(r.Quadros > 60 && r.ForaDoArSegundos > 0.9 && r.MaiorPausaMs < 900, r.ToString());
     }
 
     [Fact]
