@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Oryon.Core;
 
 namespace Oryon.App;
@@ -16,6 +17,7 @@ public partial class Janela : Window
     private readonly CameraVirtual _camera = new();
     private bool _cameraLigada, _saindo;
     private volatile bool _escondida = true;
+    private bool _bloqueado;
 
     public event Action? FoiParaBandeja;
 
@@ -44,11 +46,23 @@ public partial class Janela : Window
             Resumo?.Invoke($"Oryon: {Aviso.Text}\n{AvisoCamera.Text}");
         };
         _relogio.Start();
-        IsVisibleChanged += (_, _) => _escondida = !IsVisible;
+        IsVisibleChanged += (_, _) => VerSePrecisaDaPrevia();
+        StateChanged += (_, _) => VerSePrecisaDaPrevia();
+        SystemEvents.SessionSwitch += AoTrocarSessao;
         if (Preferencias.CameraLigada && CameraVirtual.Instalada) AlternarCamera();
         if (Configuracao.Ler() is { } c) Conectar(c.Codigo, c.Endereco);
         else Parear();
     }
+
+    /// <summary>Minimizada ou com o PC bloqueado ninguém vê a prévia, e ela manteria a câmera do celular ligada.</summary>
+    private void VerSePrecisaDaPrevia() => _escondida = !IsVisible || WindowState == WindowState.Minimized || _bloqueado;
+
+    private void AoTrocarSessao(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock) _bloqueado = true;
+        else if (e.Reason == SessionSwitchReason.SessionUnlock) _bloqueado = false;
+        VerSePrecisaDaPrevia();
+    });
 
     private void AoClicar(object sender, RoutedEventArgs e)
     {
@@ -112,7 +126,7 @@ public partial class Janela : Window
         _parar?.Cancel();
         using var parar = _parar = new CancellationTokenSource();
         var transporte = new TransporteLocal(segredo, endereco);
-        var cliente = _cliente = new Cliente(transporte, segredo);
+        var cliente = _cliente = new Cliente(transporte, segredo, emUso: () => !_escondida || _camera.EmUso);
         _quedas = _segundos = 0;
         var conectado = false;
         Situacao? ultima = null;
@@ -123,7 +137,7 @@ public partial class Janela : Window
             if (pareando && s is Situacao.Conectando or Situacao.SemResposta) return; // ainda ninguém leu o QR
             Aviso.Text = Explicar(s);
             if (conectado && s == Situacao.SemResposta) _quedas++;
-            conectado = s == Situacao.Conectado;
+            conectado = s is Situacao.Conectado or Situacao.EmEspera;
             // Só a primeira tentativa: insistir a cada segundo encheria o registro
             if (s != Situacao.Conectando && s != ultima) Registro.Escrever(s.ToString());
             if (s != Situacao.Conectando) ultima = s;
@@ -252,6 +266,7 @@ public partial class Janela : Window
         Situacao.Parado => "A transmissão foi parada no celular. Esperando ela voltar…",
         Situacao.SemCamera => "O celular não conseguiu usar a câmera. Veja o aviso na tela dele.",
         Situacao.CameraOcupada => "Outro app está usando a câmera do celular. O vídeo volta sozinho quando ele soltar.",
+        Situacao.EmEspera => "Conectado. A câmera do celular fica desligada até algum app usar a Oryon Camera.",
         Situacao.IdentidadeFalsa => "Quem respondeu não é o seu celular. A conexão foi recusada.",
         _ => "",
     };
@@ -271,6 +286,7 @@ public partial class Janela : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        SystemEvents.SessionSwitch -= AoTrocarSessao; // evento do sistema: seguraria a janela
         Task.Run(_camera.Dispose).Wait(TimeSpan.FromSeconds(5)); // retira a câmera; se travar, o Windows a retira no fim do processo
         base.OnClosed(e);
     }

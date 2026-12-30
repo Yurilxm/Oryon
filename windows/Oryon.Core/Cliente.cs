@@ -5,11 +5,17 @@ using System.Security.Cryptography;
 
 namespace Oryon.Core;
 
-public enum Situacao { Conectando, Conectado, SemResposta, CodigoErrado, Substituido, Parado, SemCamera, CameraOcupada, IdentidadeFalsa }
+public enum Situacao { Conectando, Conectado, SemResposta, CodigoErrado, Substituido, Parado, SemCamera, CameraOcupada, EmEspera, IdentidadeFalsa }
 
 /// <summary>Conecta, prova o código, recebe e decodifica. Reconecta sozinho até ser cancelado.</summary>
-public sealed class Cliente(ITransporte transporte, byte[] segredo)
+/// <param name="emUso">alguém precisa do vídeo agora? Chamado de outra thread. Sem ele, o celular transmite sempre</param>
+public sealed class Cliente(ITransporte transporte, byte[] segredo, Func<bool>? emUso = null)
 {
+    private readonly Uso? _uso = emUso is null ? null : new(emUso);
+
+    // Da conexão atual. Celular antigo não conhece o USO e cairia: só vai para quem avisou que aceita
+    private volatile bool _aceitaUso, _dispensado;
+
     private static readonly TimeSpan Silencio = TimeSpan.FromSeconds(5);
     private static readonly double[] Esperas = [0.3, 1];
 
@@ -71,10 +77,11 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
             || !CryptographicOperations.FixedTimeEquals(resposta.Dados, autenticacao.ProvaDoCelular(dele, meu)))
             return Situacao.IdentidadeFalsa;
 
+        _aceitaUso = _dispensado = false;
         Medidor.NovaConexao();
         Sessao.NovaConexao();
         MudouSituacao?.Invoke(Situacao.Conectado);
-        var pings = PingarAsync(conexao, vida.Token);
+        var envios = Task.WhenAll(PingarAsync(conexao, vida.Token), AvisarUsoAsync(conexao, vida.Token));
         try
         {
             return await ReceberAsync(conexao, vida.Token).ConfigureAwait(false);
@@ -82,7 +89,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
         finally
         {
             await vida.CancelAsync().ConfigureAwait(false);
-            await pings.ConfigureAwait(false);
+            await envios.ConfigureAwait(false);
         }
     }
 
@@ -91,7 +98,7 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
         Decodificador? decodificador = null;
         Formato? formato = null;
         var esperandoChave = true;
-        var pausado = false;
+        Situacao? pausa = null;
         try
         {
             while (true)
@@ -108,18 +115,25 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
                     case Tipo.Fim:
                         return Traduzir(m.Dados);
                     case Tipo.Pausa:
-                        if (!pausado) MudouSituacao?.Invoke(Situacao.CameraOcupada);
-                        pausado = true;
+                        var motivo = _dispensado ? Situacao.EmEspera : Situacao.CameraOcupada;
+                        if (pausa != motivo) MudouSituacao?.Invoke(motivo);
+                        pausa = motivo;
                         break;
                     case Tipo.Quadro:
                         var q = Protocolo.LerQuadro(m.Dados);
                         AtrasoIncompleto = q.Estimada;
+                        _aceitaUso = q.AceitaUso;
+                        if (pausa is not null && _dispensado) // sobra que cruzou com a pausa: o vídeo não voltou
+                        {
+                            esperandoChave = true;
+                            break;
+                        }
                         if (esperandoChave && !q.Chave) break;
                         // Chave pode ser outra câmera, com outro tamanho: o decodificador se adapta
                         esperandoChave = false;
-                        if (pausado)
+                        if (pausa is not null)
                         {
-                            pausado = false;
+                            pausa = null;
                             Medidor.Pausa();
                             Sessao.Pausa();
                             MudouSituacao?.Invoke(Situacao.Conectado);
@@ -173,6 +187,29 @@ public sealed class Cliente(ITransporte transporte, byte[] segredo)
             {
                 await conexao.EnviarAsync(Protocolo.Ping(Core.Relogio.AgoraUs), parar).ConfigureAwait(false);
                 await Task.Delay(i < 5 ? 100 : 1000, parar).ConfigureAwait(false); // começa rápido para medir logo
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            // quem recebe percebe a queda e decide
+        }
+    }
+
+    /// <summary>Sem ninguém usando a câmera, o celular a desliga: é ela que gasta a bateria dele.</summary>
+    private async Task AvisarUsoAsync(IConexao conexao, CancellationToken parar)
+    {
+        if (_uso is null) return;
+        try
+        {
+            while (true)
+            {
+                var precisa = _uso.Precisa(Core.Relogio.AgoraUs);
+                if (_aceitaUso && precisa == _dispensado)
+                {
+                    _dispensado = !precisa; // antes de enviar: a resposta pode chegar primeiro
+                    await conexao.EnviarAsync(Protocolo.Uso(precisa), parar).ConfigureAwait(false);
+                }
+                await Task.Delay(250, parar).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)

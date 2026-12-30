@@ -40,7 +40,7 @@ class Sessao internal constructor(private val socket: SSLSocket, private val ent
     }
 
     /** Fica aqui até o PC sair ou a rede cair. */
-    internal fun atender(aoPedirChave: () -> Unit) {
+    internal fun atender(aoPedirChave: () -> Unit, aoMudarUso: (Boolean) -> Unit) {
         while (true) {
             val m = Protocolo.ler(entrada)
             val chegada = agoraUs()
@@ -53,6 +53,7 @@ class Sessao internal constructor(private val socket: SSLSocket, private val ent
                     }
                 }
                 Protocolo.PEDIR_CHAVE -> aoPedirChave()
+                Protocolo.USO -> aoMudarUso(Protocolo.uso(m.dados))
                 else -> throw IOException("Mensagem inesperada: ${m.tipo}")
             }
         }
@@ -103,6 +104,7 @@ class Servidor(
     interface Ouvinte {
         fun aoConectar(sessao: Sessao)
         fun aoPedirChave(sessao: Sessao)
+        fun aoMudarUso(sessao: Sessao, emUso: Boolean)
         fun aoDesconectar(sessao: Sessao)
     }
 
@@ -168,7 +170,7 @@ class Servidor(
                 ouvinte.aoConectar(nova)
             }
             thread(name = "oryon-envio") { nova.enviarQuadros() }
-            nova.atender { ouvinte.aoPedirChave(nova) }
+            nova.atender({ ouvinte.aoPedirChave(nova) }, { ouvinte.aoMudarUso(nova, it) })
         } catch (e: IOException) {
             Log.i(Sessao.TAG, "Conexão encerrada: ${e.message}")
         } finally {

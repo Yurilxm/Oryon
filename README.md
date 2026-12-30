@@ -4,7 +4,7 @@ Usa a câmera do celular Android como webcam no Windows 11, pela rede de casa. S
 
 Nasceu porque as soluções de terceiros tinham anúncios ou limitações.
 
-Testado e funcionando no WhatsApp, Meet, Zoom e Teams. No WhatsApp, medido a 720p e 30 fps, com atraso de cerca de 125 ms. O Discord ainda não foi testado, e falta o teste de 2 horas seguidas com bateria e temperatura do celular fora do cabo: veja [compatibilidade](docs/compatibilidade.md) e [etapas](docs/etapas.md).
+Testado e funcionando no WhatsApp, Meet, Zoom e Teams. No WhatsApp, medido a 720p e 30 fps, com atraso de cerca de 125 ms. O Discord ainda não foi testado, e falta medir bateria e temperatura do celular com a 0.6.0: veja [compatibilidade](docs/compatibilidade.md) e [etapas](docs/etapas.md).
 
 ## O que faz
 
@@ -14,6 +14,8 @@ Testado e funcionando no WhatsApp, Meet, Zoom e Teams. No WhatsApp, medido a 720
 - Câmera frontal ou traseira, em pé (laterais desfocadas) ou deitado
 - Brilho por câmera e modo **Pouca luz**
 - Transmite com a tela do celular apagada. O Android exige uma [notificação](docs/etapas.md#notificação-fixa-no-celular) enquanto isso
+- Poupa bateria: a câmera do celular só fica ligada enquanto algum app do PC, ou a prévia, usa o vídeo
+- Para sozinho depois de 30 min sem uso (15 min, 1 h ou nunca, à escolha) e lembra a cada hora de câmera ligada
 - No PC, fica perto do relógio com a janela fechada
 - Vídeo cifrado (TLS 1.3); a câmera só liga para o PC pareado
 
@@ -70,7 +72,7 @@ Copie `android\app\build\outputs\apk\debug\app-debug.apk` para o celular e abra-
 ## Como usar
 
 1. No PC, abra o **Oryon**. Na primeira vez ele mostra um QR (depois, em **Parear celular**)
-2. No celular, abra o Oryon, toque em **Parear com o computador** e aponte para o QR. Nas outras vezes, basta **Iniciar**
+2. No celular, abra o Oryon, toque em **Parear com o computador** e aponte para o QR. Nas outras vezes, basta **Iniciar**. Ao terminar, toque em **Parar**
 3. No PC, clique em **Ligar câmera** e escolha "Oryon Camera" no app de chamada
 
 Fechar a janela não encerra: para isso, clique com o botão direito no ícone perto do relógio e escolha **Sair**. No mesmo menu, **Iniciar com o Windows** vem desligado.
@@ -81,6 +83,8 @@ Fechar a janela não encerra: para isso, clique com o botão direito no ícone p
 | Imagem escura | Suba o **Brilho** no celular. Se faltar luz, ligue **Pouca luz**: o fps só cai se for preciso |
 | Aparece "Aguardando o celular" | A câmera está ligada, mas sem vídeo: veja o aviso na janela do Oryon |
 | "Oryon Camera" não aparece no app | Feche e abra o app com a câmera já ligada. Para conferir: `& "C:\Program Files\Oryon\oryon-camera.exe" testar` |
+| O celular gasta muita bateria | Atualize os dois lados: a câmera só desliga sem uso se o PC também for 0.6.0 ou mais novo. Feche ou minimize a janela do Oryon, porque a prévia conta como uso |
+| O Oryon do celular parou sozinho | Ficou sem uso. Toque em **Iniciar** ou mude **Parar sozinho sem uso** |
 | Travou ou caiu | `%LOCALAPPDATA%\Oryon\sessao.log` guarda a hora de cada queda e perda |
 
 Só um PC recebe por vez: o mais novo toma o lugar do anterior.

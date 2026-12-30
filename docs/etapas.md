@@ -3,14 +3,16 @@
 | Etapa | Entrega | Aceite | Situação |
 |---|---|---|---|
 | 1. Câmera virtual | Imagem de teste animada, sem celular | Chega ao outro participante em WhatsApp e Teams e em 2 dos outros 3 apps; sobrevive a reiniciar o PC | Aceita, pelo relato do autor; o que o outro lado viu só está detalhado no WhatsApp |
-| 2. Vídeo pelo Wi-Fi | Celular → prévia no PC | 720p30 por 10 min; mediana ≤ 150 ms, p95 ≤ 250 ms; sem atraso crescente | Aceita; falta medir bateria e temperatura |
+| 2. Vídeo pelo Wi-Fi | Celular → prévia no PC | 720p30 por 10 min; mediana ≤ 150 ms, p95 ≤ 250 ms; sem atraso crescente | Aceita; bateria medida na 0.5.0; falta a temperatura |
 | 3. Integração | Celular → câmera virtual → apps | 5 de 5 apps ou exceção documentada; 15 min em cada | Aceita, com exceção: Discord não testado; 15 min medidos só no WhatsApp |
 | 4. Uso diário | Procura na rede, QR, IP manual, bandeja, reconexão | Pareia em 1 min; recusa aparelho não pareado; volta em 5 s | Aceita |
 | 5. Robustez | Testes longos, instalador | 2 h sem queda nem memória crescente; desinstala sem deixar câmera | Em andamento |
 
 ## O que falta
 
-- 2 horas seguidas, com memória do PC, bateria e temperatura do celular fora do cabo (Etapas 2 e 5)
+- Repetir com a 0.6.0 o teste fora do cabo: bateria com a câmera em espera e temperatura do celular (Etapas 2 e 5)
+- Em chamada real, sair da espera: se o vídeo volta sozinho e em quanto tempo (Etapa 5)
+- Memória do PC em 2 horas seguidas (Etapa 5)
 - Discord em chamada real: não testado, por bloqueio regional no momento (Etapas 1 e 3)
 - Conferir, logo depois de desinstalar, que "Oryon Camera" some dos apps (Etapa 5)
 
@@ -29,6 +31,10 @@ Medidos em um moto g17 (Android 15) no Wi-Fi de 2,4 GHz, com o PC no cabo.
 - Código errado fica sem resposta.
 
 **Etapa 5, instalação real da 0.5.0.0** em `C:\Program Files\Oryon`, relatada pelo autor: instalado, desinstalado, instalado de novo e PC reiniciado. A câmera virtual continuou registrada, o pareamento se manteve e o Oryon reconectou rápido.
+
+**Etapa 5, bateria fora do cabo, 0.5.0** (29/12/2026, `dumpsys batterystats` e `sessao.log`): 3 h 05 min de vídeo, 29,5 fps, atraso de 129 ms, 1 queda. A bateria foi de 51% a 21% em 2 h 54 min, cerca de 10 pontos por hora. A câmera ficou ligada o tempo todo, com o app na tela só por 38 min. Pela estimativa do Android, câmera e codificador são 96% do gasto do app. Daí a 0.6.0 desligar os dois quando nada no PC usa o vídeo.
+
+**Etapa 5, câmera em espera, 0.6.0** (30/12/2026, celular e PC reais): sem ninguém usando o vídeo, o PC avisou e o Android registrou a câmera desligada na mesma hora, com a conexão de pé. A volta do vídeo só foi conferida nos testes automáticos.
 
 ## O que aprendemos
 

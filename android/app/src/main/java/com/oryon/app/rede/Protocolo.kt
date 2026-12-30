@@ -25,6 +25,7 @@ object Protocolo {
     const val PROVA_PC = 64
     const val PING = 65
     const val PEDIR_CHAVE = 66
+    const val USO = 67
 
     const val FIM_CODIGO_ERRADO = 1
     const val FIM_SUBSTITUIDO = 2
@@ -51,9 +52,18 @@ object Protocolo {
         ByteBuffer.allocate(8).putShort(largura.toShort()).putShort(altura.toShort()).put(fps.toByte())
             .putShort(rotacao.toShort()).put(if (frontal) 1 else 0).array()
 
+    private const val ACEITA_USO = 4
+
     fun quadro(q: Quadro, envioUs: Long): ByteArray =
-        ByteBuffer.allocate(21 + q.dados.size).putInt(q.numero).put(((if (q.chave) 1 else 0) or (if (q.estimada) 2 else 0)).toByte())
+        ByteBuffer.allocate(21 + q.dados.size).putInt(q.numero)
+            .put(((if (q.chave) 1 else 0) or (if (q.estimada) 2 else 0) or ACEITA_USO).toByte())
             .putLong(q.capturaUs).putLong(envioUs).put(q.dados).array()
+
+    /** @return true se algo no PC precisa do vídeo */
+    fun uso(dados: ByteArray): Boolean {
+        if (dados.size != 1 || dados[0] !in 0..1) throw IOException("USO inválido")
+        return dados[0].toInt() == 1
+    }
 
     fun pong(t0: Long, chegadaUs: Long, saidaUs: Long): ByteArray =
         ByteBuffer.allocate(24).putLong(t0).putLong(chegadaUs).putLong(saidaUs).array()

@@ -19,6 +19,8 @@ public class UnidadeTestes
         Assert.Equal(Hex("provaPc"), a.ProvaDoPc(Hex("numeroCelular"), Hex("numeroPc")));
         Assert.Equal(Hex("provaCelular"), a.ProvaDoCelular(Hex("numeroCelular"), Hex("numeroPc")));
         Assert.Equal(Hex("mensagemPing"), Protocolo.Ping(long.Parse(Vetores["ping"])));
+        Assert.Equal(Hex("mensagemSemUso"), Protocolo.Uso(false));
+        Assert.Equal(Hex("mensagemEmUso"), Protocolo.Uso(true));
     }
 
     [Fact]
@@ -61,6 +63,21 @@ public class UnidadeTestes
         Assert.Throws<InvalidDataException>(() => Protocolo.LerPong(new byte[23]));
         Assert.Throws<InvalidDataException>(() => Protocolo.LerConfig([5, 0, 2, 208, 30, 0, 45, 0])); // 45 graus
         Assert.Equal(new Formato(1280, 720, 30, 270, true), Protocolo.LerConfig([5, 0, 2, 208, 30, 1, 14, 1]));
+    }
+
+    [Fact]
+    public void Uso_liga_na_hora_e_desliga_com_folga()
+    {
+        var usando = false;
+        var u = new Uso(() => usando);
+        Assert.False(u.Precisa(0)); // conectou sem ninguém usando: sem folga
+        usando = true;
+        Assert.True(u.Precisa(1_000_000));
+        usando = false;
+        Assert.True(u.Precisa(Uso.FolgaUs));
+        Assert.False(u.Precisa(1_000_000 + Uso.FolgaUs));
+        usando = true;
+        Assert.True(u.Precisa(90_000_000));
     }
 
     [Fact]
