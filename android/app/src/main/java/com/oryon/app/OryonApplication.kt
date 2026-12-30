@@ -11,6 +11,9 @@ sealed interface Estado {
     data object Aguardando : Estado
     data object Transmitindo : Estado
 
+    /** Conectado, mas nada no computador usa a câmera: ela fica desligada até alguém precisar. */
+    data object EmEspera : Estado
+
     /** Outro app pegou a câmera; volta sozinho quando ele soltar. */
     data object CameraOcupada : Estado
     data class Falha(val texto: String) : Estado

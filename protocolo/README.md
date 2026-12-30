@@ -10,14 +10,23 @@ Toda mensagem: `tipo u8`, `tamanho u32`, `dados`. Limites: 4 MiB vindo do celula
 | 64 | PC → celular | PROVA_PC | número único (32), HMAC (32) |
 | 2 | celular → PC | PROVA_CELULAR | HMAC (32) |
 | 3 | celular → PC | CONFIG | largura u16, altura u16, fps u8, rotação u16 (graus no sentido horário até ficar em pé), frontal u8 |
-| 4 | celular → PC | QUADRO | número u32, marcas u8 (1: quadro-chave; 2: captura estimada), captura i64, envio i64, H.264 Annex B |
+| 4 | celular → PC | QUADRO | número u32, marcas u8 (1: quadro-chave; 2: captura estimada; 4: aceita USO), captura i64, envio i64, H.264 Annex B |
 | 5 | celular → PC | PONG | t0 i64 (eco), chegada i64, saída i64 |
 | 6 | celular → PC | FIM | motivo u8: 1 código errado, 2 substituído por outra conexão, 3 parado pela pessoa, 4 câmera indisponível |
-| 7 | celular → PC | PAUSA | vazio: outro app pegou a câmera; os quadros voltam sozinhos |
+| 7 | celular → PC | PAUSA | vazio: outro app pegou a câmera, ou o PC disse que não precisa dela; os quadros voltam sozinhos |
 | 65 | PC → celular | PING | t0 i64 |
 | 66 | PC → celular | PEDIR_CHAVE | vazio |
+| 67 | PC → celular | USO | u8: 1 algo no PC precisa do vídeo, 0 nada precisa |
 
 "Captura estimada" quer dizer que a câmera não deu um horário aproveitável: vale o da saída do codificador, e o atraso medido fica menor que o real.
+
+## Uso da câmera
+
+Sem ninguém usando o vídeo (nem app com a "Oryon Camera" aberta, nem a prévia à vista), o PC manda USO 0. O celular desliga câmera e codificador, manda PAUSA e mantém a conexão com os PINGs. Com USO 1, liga de novo e recomeça em um quadro-chave. Toda conexão começa como se fosse USO 1.
+
+O PC só manda USO depois de receber um quadro com a marca 4: um celular anterior à 0.6.0 derrubaria a conexão. Um PC antigo ignora a marca e recebe vídeo o tempo todo.
+
+## Relógios
 
 Tempos em microssegundos, no relógio monotônico de quem envia. O PC estima a diferença entre os relógios pelo PING de menor ida e volta.
 

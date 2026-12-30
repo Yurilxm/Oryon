@@ -152,6 +152,7 @@ private fun Situacao(estado: Estado) {
         Estado.Preparando -> Cores.primary to "Preparando"
         Estado.Aguardando -> Cores.primary to "Aguardando o computador. A câmera está desligada."
         Estado.Transmitindo -> Cores.error to "Transmitindo. A câmera está ligada."
+        Estado.EmEspera -> Cores.primary to "Conectado. A câmera está desligada até algum app do computador usar."
         Estado.CameraOcupada -> Cores.primary to "Outro app está usando a câmera. O vídeo volta quando ele soltar."
         is Estado.Falha -> Cores.error to estado.texto
     }

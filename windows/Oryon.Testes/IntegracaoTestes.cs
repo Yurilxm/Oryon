@@ -30,6 +30,8 @@ internal sealed class CelularFalso : IDisposable
     public int CairNoQuadro { get; init; } = -1;
     public int PausarNoQuadro { get; init; } = -1;
     public int EstragarQuadro { get; init; } = -1;
+    public bool AceitaUso { get; init; }
+    public System.Collections.Concurrent.ConcurrentQueue<bool> Usos { get; } = new();
 
     public CelularFalso()
     {
@@ -69,12 +71,18 @@ internal sealed class CelularFalso : IDisposable
 
         var trava = new SemaphoreSlim(1);
         async Task Enviar(byte[] m) { await trava.WaitAsync(); try { await s.WriteAsync(m); } finally { trava.Release(); } }
+        var semUso = false;
         _ = Task.Run(async () =>
         {
             while (true)
             {
                 var m = await Protocolo.LerAsync(s, _fim.Token);
                 if (m.Tipo == Tipo.PedirChave) Interlocked.Increment(ref PedidosDeChave);
+                if (m.Tipo == Tipo.Uso)
+                {
+                    Usos.Enqueue(m.Dados[0] == 1);
+                    Volatile.Write(ref semUso, m.Dados[0] == 0);
+                }
                 if (m.Tipo != Tipo.Ping) continue;
                 var d = new byte[24];
                 m.Dados.CopyTo(d, 0);
@@ -92,16 +100,28 @@ internal sealed class CelularFalso : IDisposable
                 await Enviar(Protocolo.Montar(Tipo.Pausa));
                 await Task.Delay(1000);
             }
+            if (Volatile.Read(ref semUso))
+            {
+                await Enviar(Protocolo.Montar(Tipo.Pausa));
+                await Enviar(Protocolo.Montar(Tipo.Quadro, Quadro(i))); // a sobra que cruza com a pausa
+                while (Volatile.Read(ref semUso)) await Task.Delay(10, _fim.Token);
+                i += Video.Count - i % Video.Count; // a câmera volta em um quadro-chave
+            }
+            await Enviar(Protocolo.Montar(Tipo.Quadro, Quadro(i)));
+            await Task.Delay(15);
+        }
+
+        byte[] Quadro(int i)
+        {
             var video = Video[i % Video.Count];
             var d = new byte[21 + video.Length];
             BinaryPrimitives.WriteInt32BigEndian(d, i);
-            d[4] = (byte)(i % 30 == 0 ? 1 : 0);
+            d[4] = (byte)((i % 30 == 0 ? 1 : 0) | (AceitaUso ? 4 : 0));
             // Relógio 9 s à frente e 20 ms de "captura"
             BinaryPrimitives.WriteInt64BigEndian(d.AsSpan(5), Relogio.AgoraUs + 9_000_000 - 20_000);
             video.CopyTo(d, 21);
             if (i == EstragarQuadro) Random.Shared.NextBytes(d.AsSpan(21));
-            await Enviar(Protocolo.Montar(Tipo.Quadro, d));
-            await Task.Delay(15);
+            return d;
         }
     }
 
@@ -248,6 +268,45 @@ public class IntegracaoTestes
         Assert.Equal(1, celular.Conexoes);
         var r = cliente.Sessao.Ler();
         Assert.True(r.Quadros > 60 && r.ForaDoArSegundos > 0.9 && r.MaiorPausaMs < 900, r.ToString());
+    }
+
+    [Fact]
+    public async Task Sem_uso_o_celular_descansa_e_volta_na_mesma_conexao()
+    {
+        using var celular = new CelularFalso { AceitaUso = true };
+        var usando = false;
+        var cliente = new Cliente(new TransporteTls("127.0.0.1", celular.Porta), CelularFalso.Segredo, () => Volatile.Read(ref usando));
+        var situacoes = new System.Collections.Concurrent.ConcurrentQueue<Situacao>();
+        cliente.MudouSituacao += situacoes.Enqueue;
+        using var parar = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var trabalho = Task.Run(() => cliente.ExecutarAsync(parar.Token));
+        async Task Esperar(Func<bool> chega) { while (!chega()) await Task.Delay(20, parar.Token); }
+
+        await Esperar(() => situacoes.Contains(Situacao.EmEspera));
+        var antes = cliente.Sessao.Ler().Quadros;
+        await Task.Delay(1500); // mais que um PING: a conexão tem de seguir viva
+        Assert.Equal(antes, cliente.Sessao.Ler().Quadros);
+        Volatile.Write(ref usando, true);
+        await Esperar(() => cliente.Sessao.Ler().Quadros > antes + 30);
+        parar.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => trabalho);
+
+        Assert.Equal([Situacao.Conectando, Situacao.Conectado, Situacao.EmEspera, Situacao.Conectado], situacoes);
+        Assert.Equal([false, true], celular.Usos);
+        Assert.Equal(1, celular.Conexoes);
+        Assert.True(cliente.Sessao.Ler().ForaDoArSegundos > 1.4, "o descanso contou como vídeo lento");
+    }
+
+    /// <summary>O celular ainda não atualizado cairia com uma mensagem que não conhece.</summary>
+    [Fact]
+    public async Task Celular_antigo_nao_recebe_o_aviso_de_uso()
+    {
+        using var celular = new CelularFalso();
+        var cliente = new Cliente(new TransporteTls("127.0.0.1", celular.Porta), CelularFalso.Segredo, () => false);
+        using var parar = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cliente.ExecutarAsync(parar.Token));
+        Assert.Empty(celular.Usos);
+        Assert.True(cliente.Sessao.Ler().Quadros > 60);
     }
 
     [Fact]

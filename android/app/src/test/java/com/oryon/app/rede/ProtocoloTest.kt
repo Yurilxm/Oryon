@@ -62,6 +62,25 @@ class ProtocoloTest {
     }
 
     @Test
+    fun `uso lido como nos vetores e recusado fora do formato`() {
+        for ((nome, esperado) in listOf("mensagemSemUso" to false, "mensagemEmUso" to true)) {
+            val m = Protocolo.ler(entrada(hex(nome)))
+            assertEquals(Protocolo.USO, m.tipo)
+            assertEquals(esperado, Protocolo.uso(m.dados))
+        }
+        for (errado in listOf(byteArrayOf(), byteArrayOf(2), byteArrayOf(-1), byteArrayOf(1, 1))) {
+            assertThrows(IOException::class.java) { Protocolo.uso(errado) }
+        }
+    }
+
+    @Test
+    fun `quadro avisa que aceita USO sem mexer nas outras marcas`() {
+        fun marcas(chave: Boolean, estimada: Boolean) =
+            Protocolo.quadro(Quadro(byteArrayOf(9), chave, 0, estimada), 0)[4].toInt()
+        assertEquals(listOf(4, 5, 6, 7), listOf(marcas(false, false), marcas(true, false), marcas(false, true), marcas(true, true)))
+    }
+
+    @Test
     fun `tamanho absurdo ou negativo e recusado antes de reservar memoria`() {
         assertThrows(IOException::class.java) { Protocolo.ler(entrada(byteArrayOf(65, 0x7F, -1, -1, -1))) }
         assertThrows(IOException::class.java) { Protocolo.ler(entrada(byteArrayOf(65, -1, -1, -1, -1))) }

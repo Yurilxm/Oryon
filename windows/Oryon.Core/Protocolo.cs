@@ -5,7 +5,7 @@ namespace Oryon.Core;
 public enum Tipo : byte
 {
     Ola = 1, ProvaCelular = 2, Config = 3, Quadro = 4, Pong = 5, Fim = 6, Pausa = 7,
-    ProvaPc = 64, Ping = 65, PedirChave = 66,
+    ProvaPc = 64, Ping = 65, PedirChave = 66, Uso = 67,
 }
 
 public enum MotivoFim : byte { CodigoErrado = 1, Substituido = 2, Parado = 3, SemCamera = 4 }
@@ -14,7 +14,7 @@ public readonly record struct Mensagem(Tipo Tipo, byte[] Dados);
 
 public readonly record struct Formato(int Largura, int Altura, int Fps, int Rotacao, bool Frontal);
 
-public readonly record struct QuadroH264(uint Numero, bool Chave, bool Estimada, long CapturaUs, long EnvioUs, ReadOnlyMemory<byte> Dados);
+public readonly record struct QuadroH264(uint Numero, bool Chave, bool Estimada, bool AceitaUso, long CapturaUs, long EnvioUs, ReadOnlyMemory<byte> Dados);
 
 public readonly record struct Pong(long T0, long Chegada, long Saida);
 
@@ -52,6 +52,8 @@ public static class Protocolo
         return Montar(Tipo.Ping, d);
     }
 
+    public static byte[] Uso(bool precisa) => Montar(Tipo.Uso, [precisa ? (byte)1 : (byte)0]);
+
     public static Formato LerConfig(ReadOnlySpan<byte> d)
     {
         Exigir(d.Length == 8);
@@ -64,7 +66,7 @@ public static class Protocolo
     public static QuadroH264 LerQuadro(byte[] d)
     {
         Exigir(d.Length > 21);
-        return new(BinaryPrimitives.ReadUInt32BigEndian(d), (d[4] & 1) != 0, (d[4] & 2) != 0, BinaryPrimitives.ReadInt64BigEndian(d.AsSpan(5)),
+        return new(BinaryPrimitives.ReadUInt32BigEndian(d), (d[4] & 1) != 0, (d[4] & 2) != 0, (d[4] & 4) != 0, BinaryPrimitives.ReadInt64BigEndian(d.AsSpan(5)),
             BinaryPrimitives.ReadInt64BigEndian(d.AsSpan(13)), d.AsMemory(21));
     }
 

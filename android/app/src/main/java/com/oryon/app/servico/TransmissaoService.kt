@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private val app get() = application as OryonApplication
     private val avisos = Executors.newSingleThreadExecutor() // CONFIG sai em ordem e fora da tela
+    private val avisador get() = getSystemService(NotificationManager::class.java)
     private lateinit var captura: Captura
     private lateinit var acordado: PowerManager.WakeLock
     private lateinit var wifi: WifiManager.WifiLock
@@ -58,6 +59,10 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
 
     @Volatile
     private var ocupada = false
+
+    /** O PC avisou que nada usa a câmera. */
+    @Volatile
+    private var emEspera = false
 
     override fun onCreate() {
         super.onCreate()
@@ -79,7 +84,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             INICIAR -> iniciar()
             TROCAR -> {
                 app.frontal.value = !app.frontal.value
-                if (sessao != null) ligarCamera()
+                if (sessao != null && !emEspera) ligarCamera()
             }
             else -> stopSelf()
         }
@@ -131,9 +136,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         lifecycleScope.launch {
             if (this@TransmissaoService.sessao !== sessao) return@launch
             acordado.acquire()
-            wifi.acquire()
-            mostrar(Estado.Transmitindo)
-            ligarCamera()
+            transmitir()
         }
     }
 
@@ -141,13 +144,43 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         lifecycleScope.launch { captura.pedirChave() }
     }
 
+    override fun aoMudarUso(sessao: Sessao, emUso: Boolean) {
+        lifecycleScope.launch {
+            if (this@TransmissaoService.sessao !== sessao || servidor == null || emEspera != emUso) return@launch
+            if (emUso) transmitir() else descansar(sessao)
+        }
+    }
+
     override fun aoDesconectar(sessao: Sessao) {
         if (this.sessao === sessao) this.sessao = null
         lifecycleScope.launch {
             if (this@TransmissaoService.sessao != null || servidor == null) return@launch
             desligarCamera()
-            if (app.estado.value == Estado.Transmitindo || app.estado.value == Estado.CameraOcupada) mostrar(Estado.Aguardando)
+            soltar()
+            emEspera = false
+            when (app.estado.value) {
+                Estado.Transmitindo, Estado.CameraOcupada, Estado.EmEspera -> {
+                    mostrar(Estado.Aguardando)
+                }
+                else -> Unit
+            }
         }
+    }
+
+    private fun transmitir() {
+        emEspera = false
+        wifi.acquire()
+        mostrar(Estado.Transmitindo)
+        ligarCamera()
+    }
+
+    /** Câmera e codificador são quase todo o gasto. A conexão fica, para o vídeo voltar logo. */
+    private fun descansar(destino: Sessao) {
+        emEspera = true
+        desligarCamera()
+        if (wifi.isHeld) wifi.release()
+        avisarPausa(destino)
+        mostrar(Estado.EmEspera)
     }
 
     private fun ligarCamera() {
@@ -162,7 +195,6 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         cameraLigada = false
         ocupada = false
         captura.desligar()
-        soltar()
     }
 
     private fun aoFormato(novo: Formato) {
@@ -182,6 +214,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     }
 
     private fun aoQuadro(quadro: com.oryon.app.rede.Quadro) {
+        if (emEspera) return // sobra do codificador, que ainda está parando
         if (ocupada) {
             ocupada = false
             lifecycleScope.launch { if (app.estado.value == Estado.CameraOcupada) mostrar(Estado.Transmitindo) }
@@ -194,13 +227,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         val destino = sessao ?: return
         ocupada = true
         if (app.estado.value != Estado.CameraOcupada) mostrar(Estado.CameraOcupada)
-        avisos.execute {
-            try {
-                destino.enviar(Protocolo.PAUSA, ByteArray(0))
-            } catch (e: IOException) {
-                Log.i(TAG, "Pausa não enviada: ${e.message}")
-            }
-        }
+        avisarPausa(destino)
         formato = null
         val frontal = app.frontal.value
         ligando?.cancel()
@@ -208,6 +235,14 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             delay(1000) // a troca de dono leva um instante, e nele a câmera parece livre
             captura.esperarLivre(frontal)
             captura.ligar(frontal, app.ajustes.estado.value.da(frontal))
+        }
+    }
+
+    private fun avisarPausa(destino: Sessao) = avisos.execute {
+        try {
+            destino.enviar(Protocolo.PAUSA, ByteArray(0))
+        } catch (e: IOException) {
+            Log.i(TAG, "Pausa não enviada: ${e.message}")
         }
     }
 
@@ -227,26 +262,29 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         val texto = when (estado) {
             Estado.Transmitindo -> "Câmera ligada: transmitindo para o computador"
             Estado.CameraOcupada -> "Outro app está usando a câmera"
+            Estado.EmEspera -> "Conectado, com a câmera desligada: nenhum app do computador está usando"
             else -> "Aguardando o computador"
         }
-        getSystemService(NotificationManager::class.java).notify(AVISO, notificacao(texto))
+        avisador.notify(AVISO, notificacao(texto))
     }
 
     private fun notificacao(texto: String): Notification {
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CANAL, "Transmissão", NotificationManager.IMPORTANCE_LOW))
-        val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val parar = PendingIntent.getService(this, 1, intencao(this, PARAR), PendingIntent.FLAG_IMMUTABLE)
+        avisador.createNotificationChannel(NotificationChannel(CANAL, "Transmissão", NotificationManager.IMPORTANCE_LOW))
         return NotificationCompat.Builder(this, CANAL)
             .setSmallIcon(R.drawable.ic_camera)
             .setContentTitle("Oryon")
             .setContentText(texto)
-            .setContentIntent(abrir)
+            .setContentIntent(abrir())
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, "Parar", parar)
+            .addAction(0, "Parar", parar())
             .build()
     }
+
+    private fun abrir() =
+        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun parar() = PendingIntent.getService(this, 1, intencao(this, PARAR), PendingIntent.FLAG_IMMUTABLE)
 
     private fun soltar() {
         if (acordado.isHeld) acordado.release()
@@ -259,6 +297,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         servidor = null
         sessao = null
         desligarCamera()
+        soltar()
         captura.encerrar()
         avisos.shutdown()
         if (app.estado.value !is Estado.Falha) app.estado.value = Estado.Parado
