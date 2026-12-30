@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.oryon.app.Estado
 import com.oryon.app.camera.Ajuste
 import com.oryon.app.rede.Codigo
+import com.oryon.app.servico.Ociosidade
 import kotlin.math.roundToInt
 
 private val Cores = darkColorScheme(
@@ -61,12 +63,14 @@ fun TelaPrincipal(
     ajuste: Ajuste,
     endereco: String?,
     codigo: String,
+    paradaMinutos: Int,
     cameraNegada: Boolean,
     aoIniciar: () -> Unit,
     aoParear: () -> Unit,
     aoParar: () -> Unit,
     aoTrocar: () -> Unit,
     aoAjustar: (Ajuste) -> Unit,
+    aoMudarParada: (Int) -> Unit,
     aoNovoCodigo: () -> Unit,
     aoAbrirAjustes: () -> Unit,
 ) = MaterialTheme(colorScheme = Cores) {
@@ -103,6 +107,7 @@ fun TelaPrincipal(
                 OutlinedButton(aoTrocar) { Text("Trocar") }
             }
             Imagem(ajuste, aoAjustar)
+            Parada(paradaMinutos, aoMudarParada)
             if (estado.ativo) {
                 OutlinedButton(aoParar, Modifier.fillMaxWidth()) { Text("Parar") }
             } else {
@@ -138,6 +143,17 @@ private fun Imagem(ajuste: Ajuste, aoAjustar: (Ajuste) -> Unit) = Column {
             Rotulo("Clareia mais só quando falta luz; o vídeo fica menos fluido")
         }
         Switch(ajuste.poucaLuz, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun Parada(minutos: Int, aoMudar: (Int) -> Unit) = Column {
+    Text("Parar sozinho sem uso")
+    Rotulo("Conta só com a câmera desligada; nunca corta uma transmissão")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (opcao in Ociosidade.OPCOES) {
+            FilterChip(selected = opcao == minutos, onClick = { aoMudar(opcao) }, label = { Text(Ociosidade.legivel(opcao)) })
+        }
     }
 }
 

@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             val estado by app.estado.collectAsStateWithLifecycle()
             val frontal by app.frontal.collectAsStateWithLifecycle()
             val ajustes by app.ajustes.estado.collectAsStateWithLifecycle()
+            val paradaMinutos by app.paradaSozinha.minutos.collectAsStateWithLifecycle()
             if (lendoQr) {
                 LeitorDeQr(aoLer = ::parear, aoVoltar = { lendoQr = false })
                 return@setContent
@@ -55,12 +56,14 @@ class MainActivity : ComponentActivity() {
                 ajuste = ajustes.da(frontal),
                 endereco = endereco,
                 codigo = codigo,
+                paradaMinutos = paradaMinutos,
                 cameraNegada = cameraNegada,
                 aoIniciar = { pedir { comandar(TransmissaoService.INICIAR) } },
                 aoParear = { pedir { lendoQr = true } },
                 aoParar = { comandar(TransmissaoService.PARAR) },
                 aoTrocar = { if (estado.ativo) comandar(TransmissaoService.TROCAR) else app.frontal.value = !frontal },
                 aoAjustar = { app.ajustes.mudar(frontal, it) },
+                aoMudarParada = app.paradaSozinha::mudar,
                 aoNovoCodigo = { codigo = app.identidade.novoCodigo() },
                 aoAbrirAjustes = {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

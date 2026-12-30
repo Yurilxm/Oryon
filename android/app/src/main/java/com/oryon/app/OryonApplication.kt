@@ -3,6 +3,7 @@ package com.oryon.app
 import android.app.Application
 import com.oryon.app.camera.AjustesGuardados
 import com.oryon.app.rede.Identidade
+import com.oryon.app.servico.ParadaSozinha
 import kotlinx.coroutines.flow.MutableStateFlow
 
 sealed interface Estado {
@@ -23,6 +24,8 @@ class OryonApplication : Application() {
     val identidade by lazy { Identidade(this) }
 
     val ajustes by lazy { AjustesGuardados(this) }
+
+    val paradaSozinha by lazy { ParadaSozinha(this) }
 
     /** O serviço escreve; a tela só mostra. */
     val estado = MutableStateFlow<Estado>(Estado.Parado)

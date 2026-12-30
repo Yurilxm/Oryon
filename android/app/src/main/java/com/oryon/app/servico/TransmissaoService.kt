@@ -2,6 +2,7 @@ package com.oryon.app.servico
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -53,6 +55,8 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     private var ligando: Job? = null
     private var formato: Formato? = null
     private var cameraLigada = false
+    private var ociosoDesde: Long? = null // no relógio que anda com o celular dormindo
+    private var lembrete: Job? = null
 
     @Volatile
     private var sessao: Sessao? = null
@@ -76,6 +80,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
                 if (cameraLigada && !captura.ajustar(it.da(app.frontal.value))) ligarCamera()
             }
         }
+        lifecycleScope.launch { app.paradaSozinha.minutos.collect { agendarParada() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,6 +91,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
                 app.frontal.value = !app.frontal.value
                 if (sessao != null && !emEspera) ligarCamera()
             }
+            SEM_USO -> pararSeOcioso()
             else -> stopSelf()
         }
         return START_NOT_STICKY
@@ -105,6 +111,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             return falhar("Abra o Oryon e toque em Iniciar de novo")
         }
         app.estado.value = Estado.Preparando
+        avisador.cancel(AVISO_PAROU)
         lifecycleScope.launch {
             try {
                 servidor = withContext(Dispatchers.IO) {
@@ -112,6 +119,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
                     Servidor(tls, autenticacao, this@TransmissaoService)
                 }
                 mostrar(Estado.Aguardando)
+                comecarOcio()
                 servidor?.iniciar()
                 procura = try {
                     Procura(Codigo.segredo(app.identidade.codigo)).also { it.iniciar() }
@@ -161,6 +169,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             when (app.estado.value) {
                 Estado.Transmitindo, Estado.CameraOcupada, Estado.EmEspera -> {
                     mostrar(Estado.Aguardando)
+                    comecarOcio()
                 }
                 else -> Unit
             }
@@ -169,8 +178,10 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
 
     private fun transmitir() {
         emEspera = false
+        terminarOcio()
         wifi.acquire()
         mostrar(Estado.Transmitindo)
+        lembrar()
         ligarCamera()
     }
 
@@ -181,6 +192,59 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         if (wifi.isHeld) wifi.release()
         avisarPausa(destino)
         mostrar(Estado.EmEspera)
+        comecarOcio()
+    }
+
+    private fun comecarOcio() {
+        if (ociosoDesde == null) ociosoDesde = SystemClock.elapsedRealtime()
+        agendarParada()
+    }
+
+    private fun terminarOcio() {
+        ociosoDesde = null
+        agendarParada()
+    }
+
+    /** Alarme em vez de espera: esperando o PC, o celular dorme, e uma espera comum pararia de contar. */
+    private fun agendarParada() {
+        val alarmes = getSystemService(AlarmManager::class.java)
+        val parada = PendingIntent.getService(this, 2, intencao(this, SEM_USO), PendingIntent.FLAG_IMMUTABLE)
+        alarmes.cancel(parada)
+        val prazo = ociosoDesde?.let { Ociosidade.prazo(it, app.paradaSozinha.minutos.value) } ?: return
+        alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, prazo, parada)
+    }
+
+    private fun pararSeOcioso() {
+        if (servidor == null) { // alarme que sobrou de um serviço já encerrado
+            if (app.estado.value != Estado.Preparando) stopSelf()
+            return
+        }
+        val minutos = app.paradaSozinha.minutos.value
+        val prazo = ociosoDesde?.let { Ociosidade.prazo(it, minutos) } ?: return
+        if (sessao != null && !emEspera) return // o PC acabou de conectar
+        if (SystemClock.elapsedRealtime() < prazo) return agendarParada()
+        Log.i(TAG, "Parado depois de $minutos min sem uso")
+        avisar(AVISO_PAROU, "O Oryon parou sozinho", "Ficou ${Ociosidade.legivel(minutos)} sem uso. Para usar de novo, abra e toque em Iniciar.")
+        stopSelf()
+    }
+
+    /** O celular não sabe se a chamada acabou, então só lembra: parar poderia cortar uma reunião. */
+    private fun lembrar() {
+        if (lembrete?.isActive == true) return
+        lembrete = lifecycleScope.launch {
+            var horas = 0
+            while (true) {
+                delay(LEMBRAR_A_CADA_MS)
+                horas++
+                avisar(AVISO_LEMBRETE, "Câmera ligada há $horas h", "Se não está usando, toque em Parar para poupar bateria.", comParar = true)
+            }
+        }
+    }
+
+    private fun esquecerLembrete() {
+        lembrete?.cancel()
+        lembrete = null
+        avisador.cancel(AVISO_LEMBRETE)
     }
 
     private fun ligarCamera() {
@@ -195,6 +259,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         cameraLigada = false
         ocupada = false
         captura.desligar()
+        esquecerLembrete()
     }
 
     private fun aoFormato(novo: Formato) {
@@ -281,6 +346,20 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
             .build()
     }
 
+    /** Outro canal, com som: estes a pessoa precisa notar. */
+    private fun avisar(id: Int, titulo: String, texto: String, comParar: Boolean = false) {
+        avisador.createNotificationChannel(NotificationChannel(CANAL_LEMBRETES, "Lembretes", NotificationManager.IMPORTANCE_DEFAULT))
+        val aviso = NotificationCompat.Builder(this, CANAL_LEMBRETES)
+            .setSmallIcon(R.drawable.ic_camera)
+            .setContentTitle(titulo)
+            .setContentText(texto)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(texto))
+            .setContentIntent(abrir())
+            .setAutoCancel(true)
+        if (comParar) aviso.addAction(0, "Parar", parar())
+        avisador.notify(id, aviso.build())
+    }
+
     private fun abrir() =
         PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
@@ -296,6 +375,7 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
         servidor?.parar()
         servidor = null
         sessao = null
+        terminarOcio()
         desligarCamera()
         soltar()
         captura.encerrar()
@@ -307,7 +387,12 @@ class TransmissaoService : LifecycleService(), Servidor.Ouvinte {
     companion object {
         private const val TAG = "OryonServico"
         private const val CANAL = "transmissao"
+        private const val CANAL_LEMBRETES = "lembretes"
         private const val AVISO = 1
+        private const val AVISO_PAROU = 2
+        private const val AVISO_LEMBRETE = 3
+        private const val LEMBRAR_A_CADA_MS = 3_600_000L
+        private const val SEM_USO = "sem-uso"
         const val INICIAR = "iniciar"
         const val PARAR = "parar"
         const val TROCAR = "trocar"
